@@ -75,10 +75,10 @@ export function MobileTodayCard({
           </button>
 
           <div className="text-center">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-text">
+            <div className="text-xs font-semibold uppercase tracking-wide text-accent-text">
               {isToday ? "Today Only · Quick Log" : "Day Quick Log"}
             </div>
-            <div className="font-mono text-xs font-semibold text-ink">
+            <div className="text-sm font-semibold text-ink">
               {formatReadableDate(selectedIso)}
             </div>
           </div>
@@ -94,7 +94,7 @@ export function MobileTodayCard({
         </div>
 
         {/* Mini Month Progress Strip */}
-        <div className="flex items-center justify-between border-b border-hairline px-4 py-2 font-mono text-[11px] tabular-nums">
+        <div className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[13px] tabular-nums">
           <span className="text-muted-text">
             Month <strong className="text-ink">{overallPct}%</strong>
           </span>
@@ -105,7 +105,7 @@ export function MobileTodayCard({
             <button
               type="button"
               onClick={() => onSelectDate(todayIso)}
-              className="rounded border border-accent/40 bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent-text cursor-pointer"
+              className="rounded border border-accent/40 bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-text cursor-pointer"
             >
               Jump Today
             </button>
@@ -117,7 +117,7 @@ export function MobileTodayCard({
           <div>
             <label
               htmlFor="mobile-moment"
-              className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-text"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-text"
             >
               Memorable Moment
             </label>
@@ -136,7 +136,7 @@ export function MobileTodayCard({
             <div>
               <label
                 htmlFor="mobile-weight"
-                className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-sage-text"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sage-text"
               >
                 Weight (kg)
               </label>
@@ -159,7 +159,7 @@ export function MobileTodayCard({
             </div>
 
             <div>
-              <span className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-text">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-text">
                 Daily Score (0–5)
               </span>
               <div className="grid grid-cols-6 gap-1">
@@ -187,13 +187,13 @@ export function MobileTodayCard({
 
           {/* Habits & Topics List */}
           <div className="space-y-2 pt-1">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-text">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted-text">
               Daily Habits ({activeTodayTopics.length})
             </div>
 
             {activeTodayTopics.length === 0 && (
-              <div className="rounded-lg border border-dashed border-hairline-strong bg-canvas/60 p-4 text-center text-xs text-muted-text">
-                Blank tracker — tap <strong className="font-mono text-accent-text">+ Topics</strong> in the top bar to add your own habits or metrics.
+              <div className="rounded-lg border border-dashed border-hairline-strong bg-canvas/60 p-4 text-center text-sm text-muted-text">
+                Blank tracker — tap <strong className="text-accent-text">+ Topics</strong> in the top bar to add your own habits or metrics.
               </div>
             )}
 
@@ -218,7 +218,7 @@ export function MobileTodayCard({
                   >
                     <div>
                       <div className="text-sm font-medium text-ink">{topic.name}</div>
-                      <div className="font-mono text-[10px] text-muted-subtle">
+                      <div className="text-xs text-muted-subtle">
                         {topic.category} · Tap: Done → Grace → Clear
                       </div>
                     </div>
@@ -246,14 +246,14 @@ export function MobileTodayCard({
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-sm font-medium text-ink">{topic.name}</div>
-                        <div className="font-mono text-[10px] text-muted-subtle">
+                        <div className="text-xs text-muted-subtle">
                           Goal {topic.target_value}/5
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => onToggleGrace(topic.id, selectedIso)}
-                        className={`rounded border px-2 py-1 font-mono text-[10.5px] cursor-pointer ${
+                        className={`rounded border px-2.5 py-1 text-xs cursor-pointer ${
                           status === "skipped"
                             ? "border-muted bg-surface-subtle font-semibold text-ink"
                             : "border-hairline bg-surface text-muted-subtle"
@@ -303,14 +303,14 @@ export function MobileTodayCard({
                       <div className="truncate text-sm font-medium text-ink">
                         {topic.name}
                       </div>
-                      <div className="font-mono text-[10px] text-muted-subtle tabular-nums">
+                      <div className="text-xs text-muted-subtle tabular-nums">
                         Target {topic.target_value} {topic.unit}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => onToggleGrace(topic.id, selectedIso)}
-                      className={`shrink-0 rounded border px-2 py-1 font-mono text-[10.5px] cursor-pointer ${
+                      className={`shrink-0 rounded border px-2.5 py-1 text-xs cursor-pointer ${
                         status === "skipped"
                           ? "border-muted bg-surface-subtle font-semibold text-ink"
                           : "border-hairline bg-surface text-muted-subtle"
@@ -386,7 +386,7 @@ export function MobileTodayCard({
             <button
               type="button"
               onClick={() => setShowNotes((v) => !v)}
-              className="flex w-full items-center justify-between font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text cursor-pointer"
+              className="flex w-full items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted-text cursor-pointer"
             >
               <span>Monthly Reflection &amp; Staging</span>
               <span>{showNotes ? "Hide" : "Show"}</span>
@@ -399,28 +399,28 @@ export function MobileTodayCard({
                   value={monthNote.biggest_win}
                   onChange={(e) => onSaveMonthNote({ biggest_win: e.target.value })}
                   placeholder="Biggest Win…"
-                  className="w-full rounded border border-hairline bg-canvas px-2.5 py-2 text-xs text-ink"
+                  className="w-full rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
                 />
                 <input
                   type="text"
                   value={monthNote.slowed_down}
                   onChange={(e) => onSaveMonthNote({ slowed_down: e.target.value })}
                   placeholder="What Slowed Me Down…"
-                  className="w-full rounded border border-hairline bg-canvas px-2.5 py-2 text-xs text-ink"
+                  className="w-full rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
                 />
                 <input
                   type="text"
                   value={monthNote.one_adjustment}
                   onChange={(e) => onSaveMonthNote({ one_adjustment: e.target.value })}
                   placeholder="One Adjustment…"
-                  className="w-full rounded border border-hairline bg-canvas px-2.5 py-2 text-xs text-ink"
+                  className="w-full rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
                 />
                 <textarea
                   rows={2}
                   value={monthNote.next_month_note}
                   onChange={(e) => onSaveMonthNote({ next_month_note: e.target.value })}
                   placeholder="Next Month Staging Note…"
-                  className="w-full resize-none rounded border border-hairline bg-canvas px-2.5 py-2 text-xs text-ink"
+                  className="w-full resize-none rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
                 />
               </div>
             )}

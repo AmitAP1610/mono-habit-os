@@ -26,9 +26,9 @@ import {
 import { SectionHelpTip } from "@/components/SectionHelpTip";
 
 const SCORE_VALUES = [0, 1, 2, 3, 4, 5] as const;
-const DOT_COL_WIDTH = 24;
-const PLOT_WIDTH = DOT_COL_WIDTH * 6; // 144px
-const DEFAULT_ROW_HEIGHT = 30;
+const DOT_COL_WIDTH = 28;
+const PLOT_WIDTH = DOT_COL_WIDTH * 6; // 168px
+const DEFAULT_ROW_HEIGHT = 38;
 
 interface MatrixRowItem {
   key: string;
@@ -72,7 +72,19 @@ interface TrackingMatrixProps {
   onAddCustomRows: (count: number, labelPrefix?: string) => void;
   onRenameCustomRow: (id: string, label: string) => void;
   onDeleteCustomRow: (id: string) => void;
+  onDeleteTopic: (id: string) => void;
+  onHideDayRow: (iso: string) => void;
+  hiddenDaysCount: number;
+  onRestoreHiddenDays: () => void;
   onGuideSection: (id: GuideSectionId) => void;
+}
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  topic?: Topic;
+  isWeight?: boolean;
+  rowItem?: MatrixRowItem;
 }
 
 interface PlotPoint {
@@ -110,6 +122,10 @@ export function TrackingMatrix({
   onAddCustomRows,
   onRenameCustomRow,
   onDeleteCustomRow,
+  onDeleteTopic,
+  onHideDayRow,
+  hiddenDaysCount,
+  onRestoreHiddenDays,
   onGuideSection,
 }: TrackingMatrixProps) {
   const scrollWrapRef = useRef<HTMLDivElement>(null);
@@ -121,7 +137,6 @@ export function TrackingMatrix({
   const [inlineDraft, setInlineDraft] = useState<string>("");
   const inlineInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Quick "+ Column" panel inside the matrix header
   const [colPopoverOpen, setColPopoverOpen] = useState(false);
   const [colName, setColName] = useState("");
   const [colCategory, setColCategory] = useState("General");
@@ -130,11 +145,57 @@ export function TrackingMatrix({
   const [colUnit, setColUnit] = useState("");
   const [colCount, setColCount] = useState("1");
 
-  // Quick "+ N Rows" bar at bottom of matrix
   const [rowCountInput, setRowCountInput] = useState("1");
   const [rowPrefixInput, setRowPrefixInput] = useState("");
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
-  // Combined calendar rows + user-added custom rows
+  const openContextMenu = useCallback(
+    (
+      e: React.MouseEvent,
+      payload: Omit<ContextMenuState, "x" | "y">,
+    ) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const menuW = 224;
+      const menuH = 110;
+      const maxX = Math.max(8, window.innerWidth - menuW - 8);
+      const maxY = Math.max(8, window.innerHeight - menuH - 8);
+      setContextMenu({
+        x: Math.min(e.clientX, maxX),
+        y: Math.min(e.clientY, maxY),
+        ...payload,
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        contextMenuRef.current &&
+        !contextMenuRef.current.contains(e.target as Node)
+      ) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    const handleScroll = () => setContextMenu(null);
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleScroll);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, [contextMenu]);
+
   const allRows: MatrixRowItem[] = useMemo(
     () => [
       ...days.map((d) => ({ key: d.iso, isCustom: false, day: d })),
@@ -164,7 +225,6 @@ export function TrackingMatrix({
     points: [],
   });
 
-  // Measure exact row/dot positions so the vertical SVG line connects dots accurately
   const measurePlot = useCallback(() => {
     const tableWrap = scrollWrapRef.current?.querySelector(
       "[data-matrix-stage]",
@@ -361,13 +421,13 @@ export function TrackingMatrix({
       className="relative flex min-h-0 min-w-0 flex-col bg-surface"
     >
       {/* Pane Sub-header / Controls */}
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface-subtle px-3">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface-subtle px-3.5">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-text">
+          <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-text">
             Tracking Matrix
           </span>
           <SectionHelpTip sectionId="matrix" onInspect={onGuideSection} />
-          <div className="hidden items-center gap-2.5 text-[10.5px] font-mono text-muted-subtle lg:flex">
+          <div className="hidden items-center gap-3 text-xs text-muted-subtle lg:flex">
             <span className="inline-flex items-center gap-1">
               <span className="font-bold text-accent">X</span> Done
             </span>
@@ -375,13 +435,13 @@ export function TrackingMatrix({
               <span className="font-bold text-muted">–</span> Grace
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-sage" aria-hidden="true" /> Numeric / Trend
+              <span className="h-2.5 w-2.5 rounded-full bg-sage" aria-hidden="true" /> Numeric / Trend
             </span>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden font-mono text-[10px] text-muted-subtle tabular-nums sm:inline">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <span className="hidden text-xs text-muted-subtle tabular-nums sm:inline">
             {activeTopics.length} cols · {allRows.length} rows
           </span>
           <button
@@ -391,10 +451,10 @@ export function TrackingMatrix({
               onGuideSection("columns");
             }}
             onMouseEnter={() => onGuideSection("columns")}
-            className="inline-flex h-7 items-center gap-1 rounded border border-accent/50 bg-accent-soft px-2 font-mono text-[10.5px] font-semibold text-accent-text hover:opacity-90 cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-accent/50 bg-accent-soft px-3 text-xs font-semibold text-accent-text hover:opacity-90 cursor-pointer"
           >
-            <Plus className="h-3 w-3" aria-hidden="true" />
-            <span>+ Column</span>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Add Column</span>
           </button>
         </div>
       </div>
@@ -404,14 +464,14 @@ export function TrackingMatrix({
         <form
           onSubmit={handleQuickColSubmit}
           onMouseEnter={() => onGuideSection("columns")}
-          className="shrink-0 border-b border-hairline bg-canvas px-3 py-2.5 space-y-2"
+          className="shrink-0 space-y-2.5 border-b border-hairline bg-canvas px-4 py-3"
         >
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-ink">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-ink">
               Add 1 or N Custom Columns
             </span>
-            <div className="flex items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-muted-text cursor-pointer">
+            <div className="flex items-center gap-3">
+              <label className="inline-flex items-center gap-1.5 text-xs text-muted-text cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showWeightColumn}
@@ -422,7 +482,7 @@ export function TrackingMatrix({
               <button
                 type="button"
                 onClick={onOpenTopics}
-                className="font-mono text-[10.5px] text-accent-text hover:underline cursor-pointer"
+                className="text-xs font-medium text-accent-text hover:underline cursor-pointer"
               >
                 Full Manager / CSV
               </button>
@@ -430,16 +490,16 @@ export function TrackingMatrix({
                 type="button"
                 onClick={() => setColPopoverOpen(false)}
                 aria-label="Close quick add column form"
-                className="rounded p-0.5 text-muted-subtle hover:bg-surface-hover hover:text-ink cursor-pointer"
+                className="rounded p-1 text-muted-subtle hover:bg-surface-hover hover:text-ink cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[140px] flex-1">
-              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+          <div className="flex flex-wrap items-end gap-2.5">
+            <div className="min-w-[160px] flex-1">
+              <label className="mb-1 block text-xs text-muted-subtle">
                 Column Name (prefix if N &gt; 1)
               </label>
               <input
@@ -448,12 +508,12 @@ export function TrackingMatrix({
                 value={colName}
                 onChange={(e) => setColName(e.target.value)}
                 placeholder="e.g., Water, Gym, Coding…"
-                className="h-7 w-full rounded border border-hairline-strong bg-surface px-2 text-xs text-ink"
+                className="h-9 w-full rounded-md border border-hairline-strong bg-surface px-2.5 text-sm text-ink"
               />
             </div>
 
-            <div className="w-[100px]">
-              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+            <div className="w-[120px]">
+              <label className="mb-1 block text-xs text-muted-subtle">
                 Category
               </label>
               <input
@@ -461,12 +521,12 @@ export function TrackingMatrix({
                 value={colCategory}
                 onChange={(e) => setColCategory(e.target.value)}
                 placeholder="Health"
-                className="h-7 w-full rounded border border-hairline-strong bg-surface px-2 text-xs text-ink"
+                className="h-9 w-full rounded-md border border-hairline-strong bg-surface px-2.5 text-sm text-ink"
               />
             </div>
 
-            <div className="w-[110px]">
-              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+            <div className="w-[130px]">
+              <label className="mb-1 block text-xs text-muted-subtle">
                 Type
               </label>
               <select
@@ -485,7 +545,7 @@ export function TrackingMatrix({
                     setColUnit("");
                   }
                 }}
-                className="h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 text-xs text-ink"
+                className="h-9 w-full rounded-md border border-hairline-strong bg-surface px-2 text-sm text-ink"
               >
                 <option value="binary">Binary (Y/N)</option>
                 <option value="numeric">Numeric</option>
@@ -495,8 +555,8 @@ export function TrackingMatrix({
 
             {colType !== "binary" && (
               <>
-                <div className="w-[62px]">
-                  <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                <div className="w-[74px]">
+                  <label className="mb-1 block text-xs text-muted-subtle">
                     Target
                   </label>
                   <input
@@ -506,11 +566,11 @@ export function TrackingMatrix({
                     max={colType === "score" ? 5 : undefined}
                     value={colTarget}
                     onChange={(e) => setColTarget(e.target.value)}
-                    className="no-spinners h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 text-center font-mono text-xs text-ink"
+                    className="no-spinners h-9 w-full rounded-md border border-hairline-strong bg-surface px-2 text-center text-sm text-ink tabular-nums"
                   />
                 </div>
-                <div className="w-[58px]">
-                  <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                <div className="w-[72px]">
+                  <label className="mb-1 block text-xs text-muted-subtle">
                     Unit
                   </label>
                   <input
@@ -518,14 +578,14 @@ export function TrackingMatrix({
                     value={colUnit}
                     onChange={(e) => setColUnit(e.target.value)}
                     placeholder="L, hrs"
-                    className="h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 font-mono text-xs text-ink"
+                    className="h-9 w-full rounded-md border border-hairline-strong bg-surface px-2 text-sm text-ink"
                   />
                 </div>
               </>
             )}
 
-            <div className="w-[58px]">
-              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+            <div className="w-[72px]">
+              <label className="mb-1 block text-xs text-muted-subtle">
                 Count (N)
               </label>
               <input
@@ -534,29 +594,29 @@ export function TrackingMatrix({
                 max="30"
                 value={colCount}
                 onChange={(e) => setColCount(e.target.value)}
-                className="no-spinners h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 text-center font-mono text-xs font-semibold text-accent-text"
+                className="no-spinners h-9 w-full rounded-md border border-hairline-strong bg-surface px-2 text-center text-sm font-semibold text-accent-text tabular-nums"
               />
             </div>
 
             <button
               type="submit"
-              className="inline-flex h-7 items-center gap-1 rounded bg-accent px-3 font-mono text-[11px] font-semibold text-white hover:opacity-90 cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent px-3.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Add {Math.max(1, Number.parseInt(colCount, 10) || 1) > 1 ? `${Math.min(30, Number.parseInt(colCount, 10) || 1)} Cols` : "Col"}
             </button>
           </div>
         </form>
       )}
 
-      {/* Subtle Empty-State Hint Banner (still keeps the full blank grid usable!) */}
+      {/* Subtle Empty-State Hint Banner (keeps the full blank grid usable!) */}
       {activeTopics.length === 0 && !colPopoverOpen && (
         <div
           onMouseEnter={() => onGuideSection("columns")}
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-subtle/50 px-3 py-1.5 text-[11.5px]"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-subtle/50 px-3.5 py-2 text-[13px]"
         >
           <span className="text-muted-text">
-            Blank tracker — click <strong className="font-mono text-accent-text">+ Column</strong> to add any number of habit/metric columns, or scroll down to add custom rows.
+            Blank tracker — click <strong className="text-accent-text">Add Column</strong> to add any number of habit or metric columns, or add custom rows below.
           </span>
           <button
             type="button"
@@ -564,7 +624,7 @@ export function TrackingMatrix({
               setColPopoverOpen(true);
               onGuideSection("columns");
             }}
-            className="font-mono text-[11px] font-semibold text-accent-text hover:underline cursor-pointer"
+            className="text-[13px] font-semibold text-accent-text hover:underline cursor-pointer"
           >
             Add your first column →
           </button>
@@ -580,17 +640,17 @@ export function TrackingMatrix({
         className="journal-scroll min-h-0 flex-1 overflow-auto focus:outline-none"
       >
         <div data-matrix-stage className="relative w-max min-w-full">
-          <table className="w-full border-separate border-spacing-0 text-xs">
+          <table className="w-full border-separate border-spacing-0 text-sm">
             <caption className="sr-only">
               Daily tracking matrix for {monthKey}
             </caption>
 
             <thead className="sticky top-0 z-20 bg-surface">
-              <tr className="h-[172px]">
+              <tr className="h-[196px]">
                 {/* Sticky Day Corner */}
                 <th
                   scope="col"
-                  className="sticky left-0 z-30 w-16 min-w-16 border-b border-r border-hairline bg-surface-subtle px-1.5 pb-2 text-left align-bottom font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="sticky left-0 z-30 w-20 min-w-20 border-b border-r border-hairline bg-surface-subtle px-2 pb-2.5 text-left align-bottom text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Day
                 </th>
@@ -600,20 +660,22 @@ export function TrackingMatrix({
                   <th
                     scope="col"
                     onMouseEnter={() => onGuideSection("weight")}
+                    onContextMenu={(e) => openContextMenu(e, { isWeight: true })}
                     style={{
                       backgroundColor:
                         focusedCell?.col === 0
                           ? "var(--header-focus-bg)"
                           : "var(--surface)",
                     }}
-                    className="w-[64px] min-w-[64px] border-b border-r border-hairline px-1 pb-2 align-bottom font-mono"
+                    title="Right-click to hide Weight column"
+                    className="w-[74px] min-w-[74px] border-b border-r border-hairline px-1 pb-2.5 align-bottom"
                   >
                     <div className="flex flex-col items-center justify-end gap-1.5">
                       <SectionHelpTip sectionId="weight" onInspect={onGuideSection} />
-                      <span className="vertical-header text-[11px] font-semibold text-ink">
+                      <span className="vertical-header text-[13px] font-semibold text-ink">
                         Weight
                       </span>
-                      <span className="rounded bg-sage-soft px-1 py-0.5 text-[9px] font-medium text-sage-text">
+                      <span className="rounded bg-sage-soft px-1.5 py-0.5 text-[11px] font-semibold text-sage-text">
                         kg
                       </span>
                     </div>
@@ -628,13 +690,14 @@ export function TrackingMatrix({
                   const isArchived = Boolean(topic.archived_at);
                   const colWidthClass =
                     topic.type === "numeric"
-                      ? "w-[60px] min-w-[60px]"
-                      : "w-[48px] min-w-[48px]";
+                      ? "w-[68px] min-w-[68px]"
+                      : "w-[56px] min-w-[56px]";
                   return (
                     <th
                       key={topic.id}
                       scope="col"
                       onMouseEnter={() => onGuideSection("columns")}
+                      onContextMenu={(e) => openContextMenu(e, { topic })}
                       style={{
                         backgroundColor: isFocusedCol
                           ? "var(--header-focus-bg)"
@@ -646,8 +709,8 @@ export function TrackingMatrix({
                           : topic.type === "numeric"
                             ? `Target ${topic.target_value}${topic.unit ? ` ${topic.unit}` : ""}`
                             : `Rating 0–5 (goal ${topic.target_value}/5)`
-                      }${isArchived ? ` · Archived ${topic.archived_at}` : ""}`}
-                      className={`${colWidthClass} border-b border-r border-hairline px-1 pb-2 align-bottom font-mono`}
+                      }${isArchived ? ` · Archived ${topic.archived_at}` : ""} · Right-click to delete`}
+                      className={`${colWidthClass} border-b border-r border-hairline px-1 pb-2.5 align-bottom`}
                     >
                       <div className="flex h-full flex-col items-center justify-end gap-1.5">
                         <span
@@ -661,13 +724,13 @@ export function TrackingMatrix({
                           aria-hidden="true"
                         />
                         <span
-                          className={`vertical-header max-h-[116px] text-[11px] font-medium leading-none ${
+                          className={`vertical-header max-h-[126px] text-[13px] font-medium leading-none ${
                             isArchived ? "italic text-muted-subtle" : "text-ink"
                           }`}
                         >
                           {topic.name}
                         </span>
-                        <span className="text-[9px] font-medium leading-none text-muted-subtle">
+                        <span className="text-[11px] font-medium leading-none text-muted-subtle">
                           {topic.type === "numeric"
                             ? `${topic.target_value}${topic.unit}`
                             : topic.type === "score"
@@ -677,7 +740,7 @@ export function TrackingMatrix({
                                 : "Y/N"}
                         </span>
                         <span
-                          className={`text-[9.5px] font-semibold leading-none tabular-nums ${
+                          className={`text-xs font-semibold leading-none tabular-nums ${
                             pct === null
                               ? "text-muted-subtle"
                               : pct >= 80
@@ -694,11 +757,11 @@ export function TrackingMatrix({
                   );
                 })}
 
-                {/* Inline "+ Col" Header Cell to add n columns right inside the table */}
+                {/* Inline "+ Col" Header Cell */}
                 <th
                   scope="col"
                   onMouseEnter={() => onGuideSection("columns")}
-                  className="w-[44px] min-w-[44px] border-b border-r border-hairline bg-surface-subtle/50 px-1 pb-2 align-bottom font-mono"
+                  className="w-[50px] min-w-[50px] border-b border-r border-hairline bg-surface-subtle/50 px-1 pb-2.5 align-bottom"
                 >
                   <button
                     type="button"
@@ -708,10 +771,10 @@ export function TrackingMatrix({
                     }}
                     aria-label="Add one or more columns"
                     title="Add 1 or N columns"
-                    className="flex h-[120px] w-full flex-col items-center justify-end gap-1.5 rounded py-1 text-muted-subtle transition-colors hover:bg-accent-soft hover:text-accent-text cursor-pointer"
+                    className="flex h-[132px] w-full flex-col items-center justify-end gap-1.5 rounded py-1.5 text-muted-subtle transition-colors hover:bg-accent-soft hover:text-accent-text cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="vertical-header text-[10px] font-semibold">
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span className="vertical-header text-xs font-semibold">
                       Add Col
                     </span>
                   </button>
@@ -729,19 +792,19 @@ export function TrackingMatrix({
                         ? "var(--header-focus-bg)"
                         : "var(--surface)",
                   }}
-                  className="border-b border-hairline px-0 pb-1.5 align-bottom font-mono"
+                  className="border-b border-hairline px-0 pb-2 align-bottom"
                 >
                   <div className="flex flex-col items-center justify-end gap-2">
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-text">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-text">
                         Daily Score
                       </span>
                       <SectionHelpTip sectionId="dotplot" onInspect={onGuideSection} />
                     </div>
-                    <span className="text-[9px] font-medium text-sage-text">
+                    <span className="text-[11px] font-medium text-sage-text">
                       0–5 Dot Plot
                     </span>
-                    <div className="grid w-full grid-cols-6 border-t border-hairline/70 pt-1 text-center text-[10px] font-semibold text-muted-text tabular-nums">
+                    <div className="grid w-full grid-cols-6 border-t border-hairline/70 pt-1.5 text-center text-xs font-semibold text-muted-text tabular-nums">
                       {SCORE_VALUES.map((n) => (
                         <span key={n}>{n}</span>
                       ))}
@@ -788,13 +851,15 @@ export function TrackingMatrix({
                     style={rowBgStyle}
                     className="matrix-row group"
                   >
-                    {/* Sticky Row Label (Day 01..31 or Editable Custom Row Label) */}
+                    {/* Sticky Row Label */}
                     <th
                       scope="row"
                       onClick={() => onSelectActiveDay(item.key)}
+                      onContextMenu={(e) => openContextMenu(e, { rowItem: item })}
                       onMouseEnter={() =>
                         onGuideSection(isCustom ? "custom_rows" : "matrix")
                       }
+                      title="Right-click to delete row"
                       style={{
                         backgroundColor: isToday
                           ? "var(--accent-soft)"
@@ -804,7 +869,7 @@ export function TrackingMatrix({
                               ? "var(--surface-subtle)"
                               : "var(--surface)",
                       }}
-                      className={`sticky left-0 z-10 h-[30px] border-b border-r border-hairline px-1.5 text-left font-mono text-[11px] font-normal tabular-nums ${
+                      className={`sticky left-0 z-10 h-[38px] border-b border-r border-hairline px-2 text-left text-[13px] font-normal tabular-nums ${
                         isToday
                           ? "border-l-[3px] border-l-accent font-bold text-accent-text"
                           : isCustom
@@ -813,34 +878,20 @@ export function TrackingMatrix({
                       }`}
                     >
                       {isCustom && item.customRow ? (
-                        <div className="flex items-center gap-0.5">
-                          <input
-                            type="text"
-                            aria-label={`Rename custom row ${item.customRow.label}`}
-                            value={item.customRow.label}
-                            onChange={(e) =>
-                              onRenameCustomRow(item.customRow!.id, e.target.value)
-                            }
-                            onFocus={() => onGuideSection("custom_rows")}
-                            className="w-full min-w-0 bg-transparent text-[10px] font-medium text-sage-text focus:bg-surface focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteCustomRow(item.customRow!.id);
-                            }}
-                            aria-label={`Delete row ${item.customRow.label}`}
-                            title="Delete custom row"
-                            className="shrink-0 text-muted-subtle opacity-0 transition-opacity hover:text-danger group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                        </div>
+                        <input
+                          type="text"
+                          aria-label={`Rename custom row ${item.customRow.label}`}
+                          value={item.customRow.label}
+                          onChange={(e) =>
+                            onRenameCustomRow(item.customRow!.id, e.target.value)
+                          }
+                          onFocus={() => onGuideSection("custom_rows")}
+                          className="w-full min-w-0 bg-transparent text-xs font-medium text-sage-text focus:bg-surface focus:outline-none"
+                        />
                       ) : (
                         <div className="flex items-center justify-between cursor-pointer">
                           <span>{item.day?.dayPadded}</span>
-                          <span className="text-[9px] opacity-80">
+                          <span className="text-xs opacity-75">
                             {item.day?.weekdayLetter}
                           </span>
                         </div>
@@ -851,7 +902,10 @@ export function TrackingMatrix({
                     {showWeightColumn && (
                       <td
                         onMouseEnter={() => onGuideSection("weight")}
-                        className="h-[30px] border-b border-r border-hairline p-0 align-middle"
+                        onContextMenu={(e) =>
+                          openContextMenu(e, { isWeight: true, rowItem: item })
+                        }
+                        className="h-[38px] border-b border-r border-hairline p-0 align-middle"
                       >
                         {isEditingWeight ? (
                           <input
@@ -876,7 +930,7 @@ export function TrackingMatrix({
                                 );
                               }
                             }}
-                            className="no-spinners h-[29px] w-full bg-surface px-1 text-center font-mono text-[11px] font-semibold text-sage-text tabular-nums outline-2 -outline-offset-2 outline-accent"
+                            className="no-spinners h-[37px] w-full bg-surface px-1.5 text-center text-sm font-semibold text-sage-text tabular-nums outline-2 -outline-offset-2 outline-accent"
                           />
                         ) : (
                           <button
@@ -896,7 +950,7 @@ export function TrackingMatrix({
                               onSelectActiveDay(item.key);
                               onGuideSection("weight");
                             }}
-                            className={`flex h-[29px] w-full items-center justify-center font-mono text-[11px] tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
+                            className={`flex h-[37px] w-full items-center justify-center text-sm tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
                               weight !== null
                                 ? "font-medium text-sage-text"
                                 : "text-muted/45"
@@ -924,7 +978,7 @@ export function TrackingMatrix({
                         return (
                           <td
                             key={topic.id}
-                            className="h-[30px] border-b border-r border-hairline p-0 text-center align-middle"
+                            className="h-[38px] border-b border-r border-hairline p-0 text-center align-middle"
                           >
                             <button
                               ref={(el) => {
@@ -936,7 +990,7 @@ export function TrackingMatrix({
                                 onFocusCell({ row: rowIdx, col: colIdx });
                                 onSelectActiveDay(item.key);
                               }}
-                              className={`flex h-[29px] w-full items-center justify-center font-mono text-[10px] text-muted/40 ${
+                              className={`flex h-[37px] w-full items-center justify-center text-xs text-muted/40 ${
                                 isFocused ? "matrix-cell-focused" : ""
                               }`}
                             >
@@ -952,7 +1006,10 @@ export function TrackingMatrix({
                           <td
                             key={topic.id}
                             onMouseEnter={() => onGuideSection("columns")}
-                            className="h-[30px] border-b border-r border-hairline p-0 align-middle"
+                            onContextMenu={(e) =>
+                              openContextMenu(e, { topic, rowItem: item })
+                            }
+                            className="h-[38px] border-b border-r border-hairline p-0 align-middle"
                           >
                             <button
                               ref={(el) => {
@@ -977,7 +1034,7 @@ export function TrackingMatrix({
                                 onSelectActiveDay(item.key);
                                 onGuideSection("columns");
                               }}
-                              className={`flex h-[29px] w-full items-center justify-center font-mono text-[12px] font-bold transition-colors cursor-pointer ${
+                              className={`flex h-[37px] w-full items-center justify-center text-[15px] font-bold transition-colors cursor-pointer ${
                                 status === "done"
                                   ? "bg-accent-soft text-accent-text hover:opacity-90"
                                   : status === "skipped"
@@ -995,7 +1052,6 @@ export function TrackingMatrix({
                         );
                       }
 
-                      // Numeric Target or Rating Scale (0–5)
                       const isSkipped = entry?.status === "skipped";
                       const numVal = entry?.numeric_value ?? null;
                       const target = topic.target_value || 1;
@@ -1009,7 +1065,10 @@ export function TrackingMatrix({
                         <td
                           key={topic.id}
                           onMouseEnter={() => onGuideSection("columns")}
-                          className="relative h-[30px] border-b border-r border-hairline p-0 align-middle"
+                          onContextMenu={(e) =>
+                            openContextMenu(e, { topic, rowItem: item })
+                          }
+                          className="relative h-[38px] border-b border-r border-hairline p-0 align-middle"
                         >
                           {isEditing ? (
                             <input
@@ -1043,7 +1102,7 @@ export function TrackingMatrix({
                                   );
                                 }
                               }}
-                              className="no-spinners h-[29px] w-full bg-surface px-1 text-center font-mono text-[11px] font-semibold text-sage-text tabular-nums outline-2 -outline-offset-2 outline-accent"
+                              className="no-spinners h-[37px] w-full bg-surface px-1 text-center text-sm font-semibold text-sage-text tabular-nums outline-2 -outline-offset-2 outline-accent"
                             />
                           ) : (
                             <button
@@ -1069,7 +1128,7 @@ export function TrackingMatrix({
                                 onSelectActiveDay(item.key);
                                 onGuideSection("columns");
                               }}
-                              className={`relative flex h-[29px] w-full flex-col items-center justify-center overflow-hidden font-mono text-[11px] tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
+                              className={`relative flex h-[37px] w-full flex-col items-center justify-center overflow-hidden text-sm tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
                                 isSkipped
                                   ? "bg-surface-subtle font-bold text-muted"
                                   : metTarget
@@ -1093,7 +1152,7 @@ export function TrackingMatrix({
                               {!isSkipped && pctFill > 0 && (
                                 <span
                                   aria-hidden="true"
-                                  className="absolute bottom-0 left-0 h-[2px] transition-all"
+                                  className="absolute bottom-0 left-0 h-[3px] transition-all"
                                   style={{
                                     width: `${pctFill}%`,
                                     backgroundColor: metTarget
@@ -1112,7 +1171,7 @@ export function TrackingMatrix({
                     {/* Spacer cell aligned under "+ Add Col" */}
                     <td
                       aria-hidden="true"
-                      className="h-[30px] border-b border-r border-hairline bg-surface-subtle/20 p-0"
+                      className="h-[38px] border-b border-r border-hairline bg-surface-subtle/20 p-0"
                     />
 
                     {/* 0–5 Daily Score Dot Plot Cell */}
@@ -1121,14 +1180,17 @@ export function TrackingMatrix({
                         plotTdRefs.current[rowIdx] = el;
                       }}
                       onMouseEnter={() => onGuideSection("dotplot")}
+                      onContextMenu={(e) =>
+                        openContextMenu(e, { rowItem: item })
+                      }
                       style={{ width: PLOT_WIDTH, minWidth: PLOT_WIDTH }}
-                      className={`relative h-[30px] border-b border-hairline p-0 align-middle ${
+                      className={`relative h-[38px] border-b border-hairline p-0 align-middle ${
                         focusedCell?.row === rowIdx && focusedCell.col === scoreColIdx
                           ? "matrix-cell-focused"
                           : ""
                       }`}
                     >
-                      <div className="relative z-[2] grid h-[29px] w-full grid-cols-6">
+                      <div className="relative z-[2] grid h-[37px] w-full grid-cols-6">
                         {SCORE_VALUES.map((scoreVal) => {
                           const isSelected = dailyScore === scoreVal;
                           return (
@@ -1167,12 +1229,12 @@ export function TrackingMatrix({
                               {isSelected ? (
                                 <span
                                   aria-hidden="true"
-                                  className="relative z-[3] h-2.5 w-2.5 rounded-full bg-sage ring-2 ring-surface"
+                                  className="relative z-[3] h-3 w-3 rounded-full bg-sage ring-2 ring-surface"
                                 />
                               ) : (
                                 <span
                                   aria-hidden="true"
-                                  className="relative z-[3] h-1.5 w-1.5 rounded-full bg-transparent transition-colors group-hover/dot:bg-sage/45"
+                                  className="relative z-[3] h-2 w-2 rounded-full bg-transparent transition-colors group-hover/dot:bg-sage/45"
                                 />
                               )}
                             </button>
@@ -1202,7 +1264,7 @@ export function TrackingMatrix({
               <polyline
                 fill="none"
                 stroke="var(--sage)"
-                strokeWidth={1.75}
+                strokeWidth={2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 opacity={0.9}
@@ -1216,17 +1278,26 @@ export function TrackingMatrix({
       {/* Bottom "+ Add Row / + N Rows" Bar */}
       <div
         onMouseEnter={() => onGuideSection("custom_rows")}
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface-subtle px-3 py-1.5"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface-subtle px-3.5 py-2"
       >
-        <div className="flex items-center gap-1.5 font-mono text-[10.5px] text-muted-text">
-          <span className="font-semibold uppercase tracking-wider">Add Rows</span>
+        <div className="flex items-center gap-2 text-xs text-muted-text">
+          <span className="font-semibold uppercase tracking-wide">Add Rows</span>
           <SectionHelpTip sectionId="custom_rows" onInspect={onGuideSection} />
           <span className="hidden text-muted-subtle sm:inline">
             ({customRows.length} custom added)
           </span>
+          {hiddenDaysCount > 0 && (
+            <button
+              type="button"
+              onClick={onRestoreHiddenDays}
+              className="rounded border border-accent/40 bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-text hover:opacity-90 cursor-pointer"
+            >
+              Restore {hiddenDaysCount} removed {hiddenDaysCount === 1 ? "day" : "days"}
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="text"
             aria-label="Custom row label prefix"
@@ -1236,9 +1307,9 @@ export function TrackingMatrix({
               if (e.key === "Enter") handleAddRows();
             }}
             placeholder="Row label (optional)"
-            className="h-7 w-36 rounded border border-hairline-strong bg-surface px-2 text-[11px] text-ink placeholder:text-muted/70"
+            className="h-8 w-40 rounded-md border border-hairline-strong bg-surface px-2.5 text-[13px] text-ink placeholder:text-muted/70"
           />
-          <label className="inline-flex items-center gap-1 font-mono text-[10.5px] text-muted-subtle">
+          <label className="inline-flex items-center gap-1.5 text-xs text-muted-subtle">
             <span>N:</span>
             <input
               type="number"
@@ -1250,21 +1321,92 @@ export function TrackingMatrix({
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleAddRows();
               }}
-              className="no-spinners h-7 w-12 rounded border border-hairline-strong bg-surface px-1 text-center font-mono text-[11px] font-semibold text-sage-text"
+              className="no-spinners h-8 w-14 rounded-md border border-hairline-strong bg-surface px-1.5 text-center text-sm font-semibold text-sage-text tabular-nums"
             />
           </label>
           <button
             type="button"
             onClick={handleAddRows}
-            className="inline-flex h-7 items-center gap-1 rounded border border-sage/50 bg-sage-soft px-2.5 font-mono text-[10.5px] font-semibold text-sage-text hover:opacity-90 cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-sage/50 bg-sage-soft px-3 text-xs font-semibold text-sage-text hover:opacity-90 cursor-pointer"
           >
-            <Plus className="h-3 w-3" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               Add {Math.max(1, Number.parseInt(rowCountInput, 10) || 1) > 1 ? `${Math.min(50, Number.parseInt(rowCountInput, 10) || 1)} Rows` : "Row"}
             </span>
           </button>
         </div>
       </div>
+      {/* Right-Click Context Menu for Row & Column Deletion */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label="Row and column actions"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="fixed z-50 w-56 rounded-lg border border-hairline-strong bg-surface p-1.5 shadow-xl"
+        >
+          {contextMenu.topic && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onDeleteTopic(contextMenu.topic!.id);
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Delete column &ldquo;{contextMenu.topic.name}&rdquo;
+              </span>
+            </button>
+          )}
+
+          {contextMenu.isWeight && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onToggleWeightColumn();
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+              <span>Hide Weight (kg) column</span>
+            </button>
+          )}
+
+          {(contextMenu.topic || contextMenu.isWeight) && contextMenu.rowItem && (
+            <div className="my-1 h-px bg-hairline" />
+          )}
+
+          {contextMenu.rowItem && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const row = contextMenu.rowItem!;
+                if (row.isCustom && row.customRow) {
+                  onDeleteCustomRow(row.customRow.id);
+                } else {
+                  onHideDayRow(row.key);
+                }
+                setContextMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Delete row{" "}
+                {contextMenu.rowItem.isCustom && contextMenu.rowItem.customRow
+                  ? `"${contextMenu.rowItem.customRow.label}"`
+                  : contextMenu.rowItem.day?.dayPadded ?? contextMenu.rowItem.key}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

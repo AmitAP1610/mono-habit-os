@@ -260,10 +260,10 @@ export function TopicManagerDialog({
       {/* Dialog Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-hairline bg-surface-subtle/60 px-5 py-3.5">
         <div>
-          <h2 id="topic-manager-title" className="font-mono text-sm font-semibold text-ink">
+          <h2 id="topic-manager-title" className="text-base font-semibold text-ink">
             Topic Manager &amp; CSV Import
           </h2>
-          <p className="text-[11px] text-muted-subtle">
+          <p className="text-xs text-muted-subtle">
             Archive topics safely without altering historical months.
           </p>
         </div>
@@ -298,7 +298,7 @@ export function TopicManagerDialog({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`border-b-2 px-3 py-2 font-mono text-xs font-medium transition-colors cursor-pointer ${
+              className={`border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
                 active
                   ? "border-accent text-accent-text"
                   : "border-transparent text-muted-text hover:text-ink"
@@ -332,7 +332,7 @@ export function TopicManagerDialog({
                         <div className="space-y-2.5">
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                             <div className="sm:col-span-2">
-                              <label className="mb-0.5 block font-mono text-[10px] text-muted-text">
+                              <label className="mb-0.5 block text-xs text-muted-text">
                                 Name
                               </label>
                               <input
@@ -345,7 +345,7 @@ export function TopicManagerDialog({
                               />
                             </div>
                             <div>
-                              <label className="mb-0.5 block font-mono text-[10px] text-muted-text">
+                              <label className="mb-0.5 block text-xs text-muted-text">
                                 Category
                               </label>
                               <input
@@ -361,7 +361,7 @@ export function TopicManagerDialog({
 
                           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                             <div>
-                              <label className="mb-0.5 block font-mono text-[10px] text-muted-text">
+                              <label className="mb-0.5 block text-xs text-muted-text">
                                 Type
                               </label>
                               <select
@@ -380,7 +380,7 @@ export function TopicManagerDialog({
                               </select>
                             </div>
                             <div>
-                              <label className="mb-0.5 block font-mono text-[10px] text-muted-text">
+                              <label className="mb-0.5 block text-xs text-muted-text">
                                 Target
                               </label>
                               <input
@@ -399,7 +399,7 @@ export function TopicManagerDialog({
                               />
                             </div>
                             <div>
-                              <label className="mb-0.5 block font-mono text-[10px] text-muted-text">
+                              <label className="mb-0.5 block text-xs text-muted-text">
                                 Unit
                               </label>
                               <input
@@ -414,7 +414,7 @@ export function TopicManagerDialog({
                               />
                             </div>
                             <div>
-                              <label className="mb-0.5 block font-mono text-[10px] text-muted-text">
+                              <label className="mb-0.5 block text-xs text-muted-text">
                                 Active From
                               </label>
                               <input
@@ -480,14 +480,14 @@ export function TopicManagerDialog({
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="truncate text-xs font-semibold text-ink">
+                                <span className="truncate text-sm font-semibold text-ink">
                                   {topic.name}
                                 </span>
-                                <span className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-muted-text">
+                                <span className="rounded border border-hairline bg-surface px-2 py-0.5 text-xs text-muted-text">
                                   {topic.category}
                                 </span>
                               </div>
-                              <div className="font-mono text-[10.5px] text-muted-subtle tabular-nums">
+                              <div className="text-xs text-muted-subtle tabular-nums">
                                 {topic.type === "binary"
                                   ? "Binary (X / – / empty)"
                                   : topic.type === "numeric"
@@ -562,7 +562,7 @@ export function TopicManagerDialog({
                             <button
                               type="button"
                               onClick={() => setDeletePromptId(null)}
-                              className="rounded border border-hairline bg-surface px-2 py-1 text-[10.5px] font-medium text-ink hover:bg-surface-hover cursor-pointer"
+                              className="rounded border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -572,7 +572,7 @@ export function TopicManagerDialog({
                                 onDeleteTopic(topic.id);
                                 setDeletePromptId(null);
                               }}
-                              className="rounded bg-danger px-2 py-1 text-[10.5px] font-medium text-white hover:opacity-90 cursor-pointer"
+                              className="rounded bg-danger px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
                             >
                               Delete
                             </button>
@@ -592,7 +592,7 @@ export function TopicManagerDialog({
                                 onArchiveTopic(topic.id, prevMonthEnd);
                                 setArchivePromptId(null);
                               }}
-                              className="rounded border border-hairline bg-surface px-2 py-1 font-mono text-[10.5px] font-medium text-ink hover:bg-surface-hover cursor-pointer"
+                              className="rounded border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
                             >
                               Hide from {monthLabel} ({prevMonthEnd})
                             </button>
@@ -602,7 +602,7 @@ export function TopicManagerDialog({
                                 onArchiveTopic(topic.id, currMonthEnd);
                                 setArchivePromptId(null);
                               }}
-                              className="rounded bg-accent px-2 py-1 font-mono text-[10.5px] font-medium text-white hover:opacity-90 cursor-pointer"
+                              className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
                             >
                               Keep through {monthLabel} ({currMonthEnd})
                             </button>
@@ -624,7 +624,7 @@ export function TopicManagerDialog({
                   className="mb-2 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-subtle hover:text-ink cursor-pointer"
                 >
                   <span>Archived Topics ({archivedList.length})</span>
-                  <span className="text-[10px] font-normal normal-case">
+                  <span className="text-xs font-normal normal-case">
                     {showArchived ? "Hide" : "Show"}
                   </span>
                 </button>
@@ -640,11 +640,11 @@ export function TopicManagerDialog({
                             <span className="text-xs font-medium italic text-muted-text">
                               {topic.name}
                             </span>
-                            <span className="font-mono text-[10px] text-muted-subtle">
+                            <span className="text-xs text-muted-subtle">
                               {topic.category}
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-muted-subtle tabular-nums">
+                          <div className="text-xs text-muted-subtle tabular-nums">
                             Active {topic.active_from} → Archived {topic.archived_at}
                           </div>
                         </div>
@@ -671,7 +671,7 @@ export function TopicManagerDialog({
               <div>
                 <label
                   htmlFor="new-topic-name"
-                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Topic Name *
                 </label>
@@ -685,14 +685,14 @@ export function TopicManagerDialog({
                     setAddError(null);
                   }}
                   placeholder="e.g., Spanish Practice"
-                  className="w-full rounded-md border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:bg-surface"
+                  className="w-full rounded-md border border-hairline-strong bg-canvas px-3 py-2 text-sm text-ink focus:bg-surface"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="new-topic-category"
-                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Category
                 </label>
@@ -702,13 +702,13 @@ export function TopicManagerDialog({
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
                   placeholder="Health, Work, Mind…"
-                  className="w-full rounded-md border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:bg-surface"
+                  className="w-full rounded-md border border-hairline-strong bg-canvas px-3 py-2 text-sm text-ink focus:bg-surface"
                 />
               </div>
             </div>
 
             <div>
-              <span className="mb-1.5 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-text">
                 Tracking Type
               </span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -756,8 +756,8 @@ export function TopicManagerDialog({
                         : "border-hairline bg-canvas/60 hover:bg-surface-hover"
                     }`}
                   >
-                    <div className="text-xs font-semibold text-ink">{opt.title}</div>
-                    <div className="mt-0.5 text-[10.5px] text-muted-subtle">{opt.desc}</div>
+                    <div className="text-sm font-semibold text-ink">{opt.title}</div>
+                    <div className="mt-0.5 text-xs text-muted-subtle">{opt.desc}</div>
                   </button>
                 ))}
               </div>
@@ -767,7 +767,7 @@ export function TopicManagerDialog({
               <div>
                 <label
                   htmlFor="new-topic-target"
-                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Daily Target
                 </label>
@@ -787,7 +787,7 @@ export function TopicManagerDialog({
               <div>
                 <label
                   htmlFor="new-topic-unit"
-                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Unit
                 </label>
@@ -805,7 +805,7 @@ export function TopicManagerDialog({
               <div>
                 <label
                   htmlFor="new-topic-active-from"
-                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Active From
                 </label>
@@ -821,7 +821,7 @@ export function TopicManagerDialog({
               <div>
                 <label
                   htmlFor="new-topic-count"
-                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-text"
                 >
                   Count (N)
                 </label>
@@ -838,7 +838,7 @@ export function TopicManagerDialog({
             </div>
 
             <div>
-              <span className="mb-1.5 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-text">
                 Accent Color
               </span>
               <div className="flex items-center gap-2">
@@ -935,13 +935,13 @@ export function TopicManagerDialog({
             <div>
               <label
                 htmlFor="csv-paste-area"
-                className="mb-1 flex items-center justify-between font-mono text-[10.5px] uppercase tracking-wider text-muted-text"
+                className="mb-1 flex items-center justify-between text-xs uppercase tracking-wide text-muted-text"
               >
                 <span>Or paste CSV rows</span>
                 <button
                   type="button"
                   onClick={() => runCsvParse(SAMPLE_TOPICS_CSV)}
-                  className="font-mono text-[10.5px] normal-case tracking-normal text-accent-text hover:underline cursor-pointer"
+                  className="text-xs font-medium normal-case tracking-normal text-accent-text hover:underline cursor-pointer"
                 >
                   Load sample rows
                 </button>
@@ -952,7 +952,7 @@ export function TopicManagerDialog({
                 value={csvText}
                 onChange={(e) => runCsvParse(e.target.value)}
                 placeholder={"Topic,Category,Type,Target,Unit\nMorning Sunlight,Health,binary,1,\nMobility Flow,Fitness,numeric,15,min"}
-                className="w-full rounded-md border border-hairline-strong bg-canvas p-2.5 font-mono text-[11.5px] text-ink focus:bg-surface"
+                className="w-full rounded-md border border-hairline-strong bg-canvas p-3 font-mono text-xs text-ink focus:bg-surface"
               />
             </div>
 
@@ -973,8 +973,8 @@ export function TopicManagerDialog({
                 </div>
 
                 <div className="max-h-48 overflow-auto rounded-md border border-hairline">
-                  <table className="w-full border-collapse text-left font-mono text-[11px]">
-                    <thead className="sticky top-0 bg-surface-subtle text-[10px] uppercase text-muted-text">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="sticky top-0 bg-surface-subtle text-[11px] uppercase text-muted-text">
                       <tr>
                         <th className="border-b border-hairline px-2 py-1.5">Topic</th>
                         <th className="border-b border-hairline px-2 py-1.5">Category</th>

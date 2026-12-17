@@ -60,9 +60,9 @@ export const SECTION_GUIDES: Record<GuideSectionId, SectionGuideInfo> = {
     id: "columns",
     title: "Habit & Metric Columns",
     purpose:
-      "Add as many custom columns as you want — Binary (Y/N), Numeric Target (L, hrs, pg), or Rating Scale (0–5).",
+      "Add or delete custom columns — Binary (Y/N), Numeric Target (L, hrs, pg), or Rating Scale (0–5).",
     howTo:
-      "Click + Column in the table header to add 1 or multiple columns at once, or open Topic / CSV to edit, reorder, archive, or import.",
+      "Click Add Column to create 1 or N columns. Right-click any column header or cell to delete that column.",
   },
   dotplot: {
     id: "dotplot",
@@ -74,11 +74,11 @@ export const SECTION_GUIDES: Record<GuideSectionId, SectionGuideInfo> = {
   },
   custom_rows: {
     id: "custom_rows",
-    title: "Custom Rows (+ N Rows)",
+    title: "Rows (Add & Delete)",
     purpose:
-      "Need rows beyond Days 1–31 (e.g., extra check-ins, workouts, tasks, or notes)? Add unlimited custom rows here.",
+      "Add unlimited extra rows beyond Days 1–31, or right-click any custom row or day row to delete it.",
     howTo:
-      "Use + Add Row or enter a count N and click + Add Rows. Click any custom row name to rename it, or × to remove it.",
+      "Use Add Rows below to add 1 or N rows. Right-click a row to delete it; removed day rows can be restored anytime.",
   },
   topics: {
     id: "topics",

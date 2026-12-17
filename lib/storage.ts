@@ -88,12 +88,17 @@ export function validateBackupPayload(
       )
     : [];
 
+  const hiddenDays: string[] = Array.isArray(obj.hiddenDays)
+    ? obj.hiddenDays.filter((d): d is string => typeof d === "string")
+    : [];
+
   return {
     ok: true,
     data: {
       version: typeof obj.version === "number" ? obj.version : SEED_VERSION,
       topics: obj.topics,
       customRows,
+      hiddenDays,
       dailyLogs: obj.dailyLogs,
       topicEntries: obj.topicEntries,
       monthNotes: obj.monthNotes,

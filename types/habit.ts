@@ -69,6 +69,8 @@ export interface HabitStoreData {
   topics: Topic[];
   /** Optional user-added extra rows beyond Days 1–31 */
   customRows: CustomRow[];
+  /** Optional YYYY-MM-DD calendar rows removed/hidden by the user */
+  hiddenDays?: string[];
   /** Keyed by log_date (YYYY-MM-DD or `custom:${rowId}`) */
   dailyLogs: Record<string, DailyLog>;
   /** Keyed by `${topic_id}::${log_date}` */

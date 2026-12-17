@@ -155,7 +155,13 @@ export function HabitOSApp() {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
-  const days = useMemo(() => getMonthDays(monthKey), [monthKey]);
+  const allMonthDays = useMemo(() => getMonthDays(monthKey), [monthKey]);
+  const hiddenDaySet = useMemo(() => new Set(data.hiddenDays ?? []), [data.hiddenDays]);
+  const days = useMemo(
+    () => allMonthDays.filter((d) => !hiddenDaySet.has(d.iso)),
+    [allMonthDays, hiddenDaySet],
+  );
+  const hiddenDaysCount = allMonthDays.length - days.length;
   const monthCustomRows = useMemo(
     () =>
       (data.customRows ?? [])
@@ -599,6 +605,27 @@ export function HabitOSApp() {
     [mutateData, showToast],
   );
 
+  const handleHideDayRow = useCallback(
+    (iso: string) => {
+      mutateData((prev) => {
+        const existing = new Set(prev.hiddenDays ?? []);
+        existing.add(iso);
+        return { ...prev, hiddenDays: Array.from(existing) };
+      });
+      setFocusedCell(null);
+      showToast(`Removed day ${iso} (restore anytime below).`);
+    },
+    [mutateData, showToast],
+  );
+
+  const handleRestoreHiddenDays = useCallback(() => {
+    mutateData((prev) => ({
+      ...prev,
+      hiddenDays: (prev.hiddenDays ?? []).filter((d) => !d.startsWith(`${monthKey}-`)),
+    }));
+    showToast(`Restored removed days for ${monthLabel}.`);
+  }, [monthKey, monthLabel, mutateData, showToast]);
+
   const handleToggleWeightColumn = useCallback(() => {
     mutateData((prev) => ({
       ...prev,
@@ -649,17 +676,23 @@ export function HabitOSApp() {
 
   const handleJumpToday = useCallback(() => {
     const targetMonth = todayIso.slice(0, 7);
-    const targetDayNum = Number.parseInt(todayIso.slice(8, 10), 10);
+    const visibleTargetDays = allMonthDays.filter(
+      (d) => !hiddenDaySet.has(d.iso),
+    );
+    const idxInVisible =
+      targetMonth === monthKey
+        ? visibleTargetDays.findIndex((d) => d.iso === todayIso)
+        : Number.parseInt(todayIso.slice(8, 10), 10) - 1;
     setMonthKey(targetMonth);
     setMobileDateIso(todayIso);
     setActiveRowIso(todayIso);
     setEditingCell(null);
     setFocusedCell({
-      row: Math.max(0, targetDayNum - 1),
+      row: Math.max(0, idxInVisible),
       col: activeTopics.length > 0 ? weightOffset : 0,
     });
     setJumpNonce((n) => n + 1);
-  }, [todayIso, activeTopics.length, weightOffset]);
+  }, [todayIso, monthKey, allMonthDays, hiddenDaySet, activeTopics.length, weightOffset]);
 
   const handlePrevMonth = useCallback(() => {
     setMonthKey((m) => shiftMonthKey(m, -1));
@@ -975,6 +1008,10 @@ export function HabitOSApp() {
           onAddCustomRows={handleAddCustomRows}
           onRenameCustomRow={handleRenameCustomRow}
           onDeleteCustomRow={handleDeleteCustomRow}
+          onDeleteTopic={handleDeleteTopic}
+          onHideDayRow={handleHideDayRow}
+          hiddenDaysCount={hiddenDaysCount}
+          onRestoreHiddenDays={handleRestoreHiddenDays}
           onGuideSection={setActiveGuideSection}
         />
       </main>
@@ -1058,7 +1095,7 @@ export function HabitOSApp() {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-14 right-4 z-50 rounded-md border px-3 py-2 font-mono text-xs shadow-lg ${
+          className={`fixed bottom-16 right-4 z-50 rounded-md border px-3.5 py-2.5 text-sm font-medium shadow-lg ${
             toast.tone === "error"
               ? "border-danger/40 bg-danger-soft text-danger"
               : "border-hairline-strong bg-surface text-ink"

@@ -31,33 +31,33 @@
   color-scheme: light;
 }
 
-/* Dark Mode: "Midnight Slate & Sky/Teal" — crisp, cool, high contrast */
+/* Dark Mode: "Obsidian Black" — true pure black & neutral charcoal (no blue tint) */
 [data-theme="dark"] {
-  --canvas: #0b0f17;
-  --grid-line: #172030;
-  --surface: #111827;
-  --surface-subtle: #161f30;
-  --surface-hover: #1d283d;
-  --header-focus-bg: #172a45;
-  --border: #243044;
-  --border-strong: #334155;
-  --accent: #38bdf8;
-  --accent-text: #7dd3fc;
-  --accent-soft: #132c45;
-  --accent-row: #142236;
-  --sage: #2dd4bf;
-  --sage-text: #5eead4;
-  --sage-soft: #102b2f;
-  --muted: #64748b;
-  --muted-text: #cbd5e1;
-  --muted-subtle: #94a3b8;
-  --ink: #f1f5f9;
-  --danger: #fb7185;
-  --danger-soft: #311722;
-  --weekend-bg: #141c2b;
-  --backdrop: rgba(2, 6, 23, 0.68);
-  --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.62);
-  --scrollbar-thumb: #334155;
+  --canvas: #000000;
+  --grid-line: #1a1a1a;
+  --surface: #0a0a0a;
+  --surface-subtle: #121212;
+  --surface-hover: #1a1a1a;
+  --header-focus-bg: #1f1f1f;
+  --border: #262626;
+  --border-strong: #3a3a3a;
+  --accent: #f59e0b;
+  --accent-text: #fbbf24;
+  --accent-soft: #1f1808;
+  --accent-row: #141108;
+  --sage: #22c55e;
+  --sage-text: #4ade80;
+  --sage-soft: #0b1f12;
+  --muted: #737373;
+  --muted-text: #d4d4d4;
+  --muted-subtle: #a3a3a3;
+  --ink: #fafafa;
+  --danger: #f87171;
+  --danger-soft: #261012;
+  --weekend-bg: #0f0f0f;
+  --backdrop: rgba(0, 0, 0, 0.78);
+  --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.85);
+  --scrollbar-thumb: #333333;
   --scrollbar-track: transparent;
   color-scheme: dark;
 }
@@ -95,12 +95,14 @@
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Base layout */
+/* Base layout — normal readable app typography */
 html,
 body {
   background-color: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.45;
   accent-color: var(--accent);
 }
 
@@ -152,9 +154,9 @@ body {
   white-space: nowrap;
 }
 
-/* Fixed matrix row geometry for pixel-aligned SVG dot plot */
+/* Fixed matrix row geometry for comfortable text & pixel-aligned SVG dot plot */
 .matrix-row {
-  height: 30px;
+  height: 38px;
 }
 
 /* Accessible focus outlines */
@@ -219,7 +221,7 @@ dialog.mono-drawer {
   inset-inline-start: auto;
   height: 100dvh;
   max-height: 100dvh;
-  width: min(760px, 100dvw);
+  width: min(880px, 100dvw);
   max-width: 100dvw;
   border: none;
   border-left: 1px solid var(--border);
