@@ -1,0 +1,853 @@
+"use client";
+
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type {
+  DailyLog,
+  HabitStoreData,
+  MatrixCellCoord,
+  MonthNote,
+  ParsedCsvTopicRow,
+  ThemeMode,
+  Topic,
+} from "@/types/habit";
+import {
+  getCurrentMonthKey,
+  getMonthDays,
+  getMonthLabel,
+  getTodayIso,
+  makeEntryKey,
+  shiftMonthKey,
+} from "@/lib/date";
+import { computeMonthAnalytics } from "@/lib/analytics";
+import { buildMonthCsvExport, triggerFileDownload } from "@/lib/csv";
+import { createSeedData } from "@/lib/seed";
+import {
+  loadStoreFromLocalStorage,
+  makeUuid,
+  saveStoreToLocalStorage,
+  serializeBackupJson,
+  THEME_STORAGE_KEY,
+  validateBackupPayload,
+} from "@/lib/storage";
+import {
+  isSupabaseConfigured,
+  pullStoreFromSupabase,
+  pushStoreToSupabase,
+} from "@/lib/supabase";
+import { TopBar } from "@/components/TopBar";
+import { LeftJournalPane } from "@/components/LeftJournalPane";
+import { TrackingMatrix } from "@/components/TrackingMatrix";
+import { BottomStatusStrip } from "@/components/BottomStatusStrip";
+import { MobileTodayCard } from "@/components/MobileTodayCard";
+import { TopicManagerDialog } from "@/components/TopicManagerDialog";
+import { AnalyticsDrawer } from "@/components/AnalyticsDrawer";
+import { SyncStatusDialog } from "@/components/SyncStatusDialog";
+
+const DEFAULT_MONTH = "2026-12";
+const DEFAULT_TODAY = "2026-12-17";
+
+function createEmptyMonthNote(monthKey: string): MonthNote {
+  return {
+    id: makeUuid(),
+    user_id: null,
+    month_key: monthKey,
+    next_month_note: "",
+    biggest_win: "",
+    slowed_down: "",
+    one_adjustment: "",
+  };
+}
+
+function createEmptyDailyLog(iso: string): DailyLog {
+  return {
+    id: makeUuid(),
+    user_id: null,
+    log_date: iso,
+    moment_text: "",
+    daily_score: null,
+    weight_kg: null,
+  };
+}
+
+export function HabitOSApp() {
+  // Deterministic initial state for SSR/prerender (Next.js 16 cacheComponents safe)
+  const [data, setData] = useState<HabitStoreData>(() => createSeedData());
+  const [monthKey, setMonthKey] = useState<string>(DEFAULT_MONTH);
+  const [todayIso, setTodayIso] = useState<string>(DEFAULT_TODAY);
+  const [mobileDateIso, setMobileDateIso] = useState<string>(DEFAULT_TODAY);
+  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [hydrated, setHydrated] = useState(false);
+
+  const [focusedCell, setFocusedCell] = useState<MatrixCellCoord | null>(null);
+  const [editingCell, setEditingCell] = useState<MatrixCellCoord | null>(null);
+  const [activeRowIso, setActiveRowIso] = useState<string | null>(null);
+  const [jumpNonce, setJumpNonce] = useState(0);
+
+  const [topicModalOpen, setTopicModalOpen] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string, tone: "ok" | "error" = "ok") => {
+    setToast({ text, tone });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  // Hydrate persisted state, local date, and saved theme after mount
+  useEffect(() => {
+    const localData = loadStoreFromLocalStorage();
+    const realToday = getTodayIso();
+    const realMonth = getCurrentMonthKey();
+    let initialTheme: ThemeMode = "light";
+    try {
+      const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === "dark" || savedTheme === "light") initialTheme = savedTheme;
+    } catch {
+      // ignore storage restrictions
+    }
+
+    startTransition(() => {
+      setData(localData);
+      setTodayIso(realToday);
+      setMobileDateIso(realToday);
+      setMonthKey(realMonth);
+      setActiveRowIso(realToday);
+      setTheme(initialTheme);
+      setHydrated(true);
+    });
+  }, []);
+
+  // Persist to localStorage on every data change once hydrated
+  useEffect(() => {
+    if (!hydrated) return;
+    saveStoreToLocalStorage(data);
+  }, [data, hydrated]);
+
+  // Keep cross-tab theme preference in sync
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY && (e.newValue === "dark" || e.newValue === "light")) {
+        setTheme(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  const days = useMemo(() => getMonthDays(monthKey), [monthKey]);
+  const monthLabel = useMemo(() => getMonthLabel(monthKey), [monthKey]);
+  const isCurrentMonth = monthKey === todayIso.slice(0, 7);
+
+  const analytics = useMemo(
+    () => computeMonthAnalytics(data, monthKey, todayIso, "mtd"),
+    [data, monthKey, todayIso],
+  );
+  const activeTopics = analytics.activeTopics;
+  const scoreColIdx = activeTopics.length + 1;
+
+  const currentMonthNote: MonthNote = useMemo(
+    () =>
+      data.monthNotes[monthKey] ?? {
+        id: `pending-${monthKey}`,
+        user_id: null,
+        month_key: monthKey,
+        next_month_note: "",
+        biggest_win: "",
+        slowed_down: "",
+        one_adjustment: "",
+      },
+    [data.monthNotes, monthKey],
+  );
+
+  // Helper to stamp lastSyncedAt when local edits occur
+  const mutateData = useCallback((updater: (prev: HabitStoreData) => HabitStoreData) => {
+    const nowIso = new Date().toISOString();
+    setData((prev) => ({
+      ...updater(prev),
+      lastSyncedAt: nowIso,
+    }));
+  }, []);
+
+  // Mutations
+  const handleSaveMoment = useCallback(
+    (iso: string, text: string) => {
+      mutateData((prev) => {
+        const existing = prev.dailyLogs[iso] ?? createEmptyDailyLog(iso);
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [iso]: { ...existing, moment_text: text },
+          },
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleSetWeight = useCallback(
+    (iso: string, weight: number | null) => {
+      mutateData((prev) => {
+        const existing = prev.dailyLogs[iso] ?? createEmptyDailyLog(iso);
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [iso]: { ...existing, weight_kg: weight },
+          },
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleSetDailyScore = useCallback(
+    (iso: string, score: number | null) => {
+      mutateData((prev) => {
+        const existing = prev.dailyLogs[iso] ?? createEmptyDailyLog(iso);
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [iso]: { ...existing, daily_score: score },
+          },
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleCycleBinary = useCallback(
+    (topicId: string, iso: string) => {
+      mutateData((prev) => {
+        const key = makeEntryKey(topicId, iso);
+        const current = prev.topicEntries[key];
+        const nextStatus =
+          !current || current.status === "empty"
+            ? "done"
+            : current.status === "done"
+              ? "skipped"
+              : "empty";
+        return {
+          ...prev,
+          topicEntries: {
+            ...prev.topicEntries,
+            [key]: {
+              id: current?.id ?? makeUuid(),
+              user_id: current?.user_id ?? null,
+              topic_id: topicId,
+              log_date: iso,
+              status: nextStatus,
+              numeric_value: null,
+            },
+          },
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleToggleGrace = useCallback(
+    (topicId: string, iso: string) => {
+      mutateData((prev) => {
+        const key = makeEntryKey(topicId, iso);
+        const current = prev.topicEntries[key];
+        const topic = prev.topics.find((t) => t.id === topicId);
+        const isCurrentlySkipped = current?.status === "skipped";
+        const restoredStatus =
+          topic &&
+          topic.type !== "binary" &&
+          current?.numeric_value !== null &&
+          current?.numeric_value !== undefined &&
+          current.numeric_value >= topic.target_value
+            ? "done"
+            : "empty";
+        const nextStatus = isCurrentlySkipped ? restoredStatus : "skipped";
+        return {
+          ...prev,
+          topicEntries: {
+            ...prev.topicEntries,
+            [key]: {
+              id: current?.id ?? makeUuid(),
+              user_id: current?.user_id ?? null,
+              topic_id: topicId,
+              log_date: iso,
+              status: nextStatus,
+              numeric_value: current?.numeric_value ?? null,
+            },
+          },
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleSetNumeric = useCallback(
+    (topicId: string, iso: string, value: number | null) => {
+      mutateData((prev) => {
+        const key = makeEntryKey(topicId, iso);
+        const current = prev.topicEntries[key];
+        const topic = prev.topics.find((t) => t.id === topicId);
+        const target = topic?.target_value ?? 1;
+        const status =
+          value === null || value <= 0
+            ? "empty"
+            : value >= target
+              ? "done"
+              : "empty";
+        return {
+          ...prev,
+          topicEntries: {
+            ...prev.topicEntries,
+            [key]: {
+              id: current?.id ?? makeUuid(),
+              user_id: current?.user_id ?? null,
+              topic_id: topicId,
+              log_date: iso,
+              status,
+              numeric_value: value,
+            },
+          },
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleSaveMonthNote = useCallback(
+    (
+      patch: Partial<
+        Pick<MonthNote, "biggest_win" | "slowed_down" | "one_adjustment" | "next_month_note">
+      >,
+    ) => {
+      mutateData((prev) => {
+        const existing = prev.monthNotes[monthKey] ?? createEmptyMonthNote(monthKey);
+        return {
+          ...prev,
+          monthNotes: {
+            ...prev.monthNotes,
+            [monthKey]: { ...existing, ...patch },
+          },
+        };
+      });
+    },
+    [monthKey, mutateData],
+  );
+
+  const handleAddTopic = useCallback(
+    (input: Omit<Topic, "id" | "user_id" | "sort_order">) => {
+      mutateData((prev) => {
+        const maxOrder = prev.topics.reduce((m, t) => Math.max(m, t.sort_order), -1);
+        const newTopic: Topic = {
+          ...input,
+          id: makeUuid(),
+          user_id: null,
+          sort_order: maxOrder + 1,
+        };
+        return { ...prev, topics: [...prev.topics, newTopic] };
+      });
+      showToast(`Added "${input.name}".`);
+    },
+    [mutateData, showToast],
+  );
+
+  const handleUpdateTopic = useCallback(
+    (id: string, patch: Partial<Topic>) => {
+      mutateData((prev) => ({
+        ...prev,
+        topics: prev.topics.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      }));
+      showToast("Topic updated.");
+    },
+    [mutateData, showToast],
+  );
+
+  const handleReorderTopic = useCallback(
+    (id: string, direction: "up" | "down") => {
+      mutateData((prev) => {
+        const active = [...prev.topics]
+          .filter((t) => !t.archived_at)
+          .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+        const idx = active.findIndex((t) => t.id === id);
+        if (idx < 0) return prev;
+        const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= active.length) return prev;
+        const temp = active[idx]!;
+        active[idx] = active[swapIdx]!;
+        active[swapIdx] = temp;
+        const orderMap = new Map<string, number>();
+        active.forEach((t, i) => orderMap.set(t.id, i));
+        return {
+          ...prev,
+          topics: prev.topics.map((t) =>
+            orderMap.has(t.id) ? { ...t, sort_order: orderMap.get(t.id)! } : t,
+          ),
+        };
+      });
+    },
+    [mutateData],
+  );
+
+  const handleArchiveTopic = useCallback(
+    (id: string, archivedAt: string) => {
+      mutateData((prev) => ({
+        ...prev,
+        topics: prev.topics.map((t) =>
+          t.id === id ? { ...t, archived_at: archivedAt } : t,
+        ),
+      }));
+      showToast(`Topic archived (${archivedAt}). Past months stay intact.`);
+    },
+    [mutateData, showToast],
+  );
+
+  const handleRestoreTopic = useCallback(
+    (id: string) => {
+      mutateData((prev) => ({
+        ...prev,
+        topics: prev.topics.map((t) =>
+          t.id === id ? { ...t, archived_at: null } : t,
+        ),
+      }));
+      showToast("Topic restored.");
+    },
+    [mutateData, showToast],
+  );
+
+  const handleBulkImportTopics = useCallback(
+    (rows: ParsedCsvTopicRow[], activeFrom: string): number => {
+      if (rows.length === 0) return 0;
+      mutateData((prev) => {
+        let nextOrder = prev.topics.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1;
+        const created: Topic[] = rows.map((row) => ({
+          id: makeUuid(),
+          user_id: null,
+          name: row.topic,
+          category: row.category,
+          type: row.type,
+          target_value: row.target,
+          unit: row.unit,
+          color: row.type === "binary" ? "#D97706" : "#059669",
+          sort_order: nextOrder++,
+          active_from: activeFrom,
+          archived_at: null,
+        }));
+        return { ...prev, topics: [...prev.topics, ...created] };
+      });
+      showToast(`Imported ${rows.length} topic${rows.length === 1 ? "" : "s"} from CSV.`);
+      return rows.length;
+    },
+    [mutateData, showToast],
+  );
+
+  const handleUpdateTargetWeight = useCallback(
+    (targetKg: number) => {
+      mutateData((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, target_weight_kg: targetKg },
+      }));
+    },
+    [mutateData],
+  );
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: ThemeMode = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore
+      }
+      document.documentElement.setAttribute("data-theme", next);
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.setAttribute("content", next);
+      return next;
+    });
+  }, []);
+
+  const handleJumpToday = useCallback(() => {
+    const targetMonth = todayIso.slice(0, 7);
+    const targetDayNum = Number.parseInt(todayIso.slice(8, 10), 10);
+    setMonthKey(targetMonth);
+    setMobileDateIso(todayIso);
+    setActiveRowIso(todayIso);
+    setEditingCell(null);
+    setFocusedCell({ row: Math.max(0, targetDayNum - 1), col: 1 });
+    setJumpNonce((n) => n + 1);
+  }, [todayIso]);
+
+  const handlePrevMonth = useCallback(() => {
+    setMonthKey((m) => shiftMonthKey(m, -1));
+    setFocusedCell(null);
+    setEditingCell(null);
+  }, []);
+
+  const handleNextMonth = useCallback(() => {
+    setMonthKey((m) => shiftMonthKey(m, 1));
+    setFocusedCell(null);
+    setEditingCell(null);
+  }, []);
+
+  // Global Keyboard Shortcuts: T (Today), Arrows (Matrix Nav), Space/Enter (Cycle/Edit), S (Grace), 0-5 (Quick Score)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (topicModalOpen || analyticsOpen || syncDialogOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      // Ignore Space/Enter if user focused a toolbar button outside the matrix
+      const insideMatrixCell = Boolean(target?.closest("[data-matrix-cell], [aria-pressed]"));
+      const onOtherButton = target?.tagName === "BUTTON" && !insideMatrixCell;
+
+      const key = e.key;
+
+      if (key === "t" || key === "T") {
+        e.preventDefault();
+        handleJumpToday();
+        return;
+      }
+
+      if (
+        key === "ArrowUp" ||
+        key === "ArrowDown" ||
+        key === "ArrowLeft" ||
+        key === "ArrowRight"
+      ) {
+        if (days.length === 0) return;
+        e.preventDefault();
+        setEditingCell(null);
+        setFocusedCell((prev) => {
+          const maxRow = days.length - 1;
+          const maxCol = scoreColIdx;
+          if (!prev) {
+            const todayIdx = days.findIndex((d) => d.iso === todayIso);
+            return {
+              row: todayIdx >= 0 ? todayIdx : 0,
+              col: activeTopics.length > 0 ? 1 : 0,
+            };
+          }
+          let r = prev.row;
+          let c = prev.col;
+          if (key === "ArrowUp") r = Math.max(0, r - 1);
+          else if (key === "ArrowDown") r = Math.min(maxRow, r + 1);
+          else if (key === "ArrowLeft") c = Math.max(0, c - 1);
+          else if (key === "ArrowRight") c = Math.min(maxCol, c + 1);
+          const day = days[r];
+          if (day) setActiveRowIso(day.iso);
+          return { row: r, col: c };
+        });
+        return;
+      }
+
+      if ((key === " " || key === "Enter") && !onOtherButton && focusedCell) {
+        const day = days[focusedCell.row];
+        if (!day) return;
+        e.preventDefault();
+
+        if (focusedCell.col === 0) {
+          setEditingCell(focusedCell);
+          return;
+        }
+        if (focusedCell.col === scoreColIdx) {
+          const curr = data.dailyLogs[day.iso]?.daily_score ?? null;
+          const next =
+            curr === null ? 1 : curr >= 1 && curr < 5 ? curr + 1 : curr === 5 ? 0 : null;
+          handleSetDailyScore(day.iso, next);
+          return;
+        }
+        const topic = activeTopics[focusedCell.col - 1];
+        if (!topic) return;
+        if (topic.type === "binary") {
+          handleCycleBinary(topic.id, day.iso);
+        } else {
+          setEditingCell(focusedCell);
+        }
+        return;
+      }
+
+      if ((key === "s" || key === "S") && !onOtherButton && focusedCell) {
+        const topic = activeTopics[focusedCell.col - 1];
+        const day = days[focusedCell.row];
+        if (topic && day) {
+          e.preventDefault();
+          handleToggleGrace(topic.id, day.iso);
+        }
+        return;
+      }
+
+      if (/^[0-5]$/.test(key) && !onOtherButton && focusedCell) {
+        const day = days[focusedCell.row];
+        if (!day) return;
+        const digit = Number.parseInt(key, 10);
+        if (focusedCell.col === scoreColIdx) {
+          e.preventDefault();
+          handleSetDailyScore(day.iso, digit);
+          return;
+        }
+        const topic = activeTopics[focusedCell.col - 1];
+        if (topic && topic.type === "score") {
+          e.preventDefault();
+          handleSetNumeric(topic.id, day.iso, digit);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    topicModalOpen,
+    analyticsOpen,
+    syncDialogOpen,
+    days,
+    todayIso,
+    activeTopics,
+    scoreColIdx,
+    focusedCell,
+    data.dailyLogs,
+    handleJumpToday,
+    handleSetDailyScore,
+    handleCycleBinary,
+    handleToggleGrace,
+    handleSetNumeric,
+  ]);
+
+  // Export & Restore handlers
+  const handleExportMonthCsv = useCallback(() => {
+    const csv = buildMonthCsvExport(data, monthKey);
+    triggerFileDownload(`mono-${monthKey}.csv`, csv, "text/csv;charset=utf-8");
+    showToast(`Exported mono-${monthKey}.csv`);
+  }, [data, monthKey, showToast]);
+
+  const handleExportJsonBackup = useCallback(() => {
+    const json = serializeBackupJson(data);
+    triggerFileDownload(
+      `mono-backup-${todayIso}.json`,
+      json,
+      "application/json;charset=utf-8",
+    );
+    showToast(`Downloaded mono-backup-${todayIso}.json`);
+  }, [data, todayIso, showToast]);
+
+  const handleRestoreJsonFile = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result ?? ""));
+          const res = validateBackupPayload(parsed);
+          if (!res.ok) {
+            showToast(res.error, "error");
+            return;
+          }
+          setData({ ...res.data, lastSyncedAt: new Date().toISOString() });
+          showToast(
+            `Restored ${res.data.topics.length} topics and ${Object.keys(res.data.dailyLogs).length} day logs.`,
+          );
+        } catch {
+          showToast("Could not parse JSON backup file.", "error");
+        }
+      };
+      reader.readAsText(file);
+    },
+    [showToast],
+  );
+
+  const handleResetDemoData = useCallback(() => {
+    const seeded = createSeedData();
+    seeded.lastSyncedAt = new Date().toISOString();
+    setData(seeded);
+    setMonthKey(DEFAULT_MONTH);
+    setFocusedCell(null);
+    setEditingCell(null);
+    showToast("Reset to November & December 2026 seeded data.");
+  }, [showToast]);
+
+  const handlePushSupabase = useCallback(async () => {
+    const res = await pushStoreToSupabase(data);
+    if (!res.ok) {
+      showToast(res.error, "error");
+      return;
+    }
+    setData((prev) => ({
+      ...prev,
+      lastSyncedAt: res.syncedAt,
+      syncSource: "supabase",
+    }));
+    showToast("Pushed all 4 tables to Supabase.");
+  }, [data, showToast]);
+
+  const handlePullSupabase = useCallback(async () => {
+    const res = await pullStoreFromSupabase(data.settings);
+    if (!res.ok) {
+      showToast(res.error, "error");
+      return;
+    }
+    setData(res.data);
+    showToast("Pulled latest data from Supabase.");
+  }, [data.settings, showToast]);
+
+  const mobileMonthKey = mobileDateIso.slice(0, 7);
+  const mobileMonthNote = data.monthNotes[mobileMonthKey] ?? currentMonthNote;
+
+  return (
+    <div className="grid-paper flex h-dvh w-full flex-col overflow-hidden bg-canvas text-ink">
+      {/* Persistent Top Bar */}
+      <TopBar
+        monthLabel={monthLabel}
+        isCurrentMonth={isCurrentMonth}
+        theme={theme}
+        supabaseConfigured={isSupabaseConfigured}
+        onPrevMonth={handlePrevMonth}
+        onNextMonth={handleNextMonth}
+        onJumpToday={handleJumpToday}
+        onOpenTopics={() => setTopicModalOpen(true)}
+        onOpenAnalytics={() => setAnalyticsOpen(true)}
+        onToggleTheme={handleToggleTheme}
+        onExportMonthCsv={handleExportMonthCsv}
+        onExportJsonBackup={handleExportJsonBackup}
+        onRestoreJsonFile={handleRestoreJsonFile}
+        onOpenSyncDialog={() => setSyncDialogOpen(true)}
+        onResetDemoData={handleResetDemoData}
+      />
+
+      {/* Desktop Split-Pane (Locked 32% / 68%, independent internal scroll) */}
+      <main className="mono-split-grid hidden min-h-0 flex-1 overflow-hidden md:grid">
+        <LeftJournalPane
+          monthKey={monthKey}
+          days={days}
+          todayIso={todayIso}
+          activeRowIso={activeRowIso}
+          jumpNonce={jumpNonce}
+          dailyLogs={data.dailyLogs}
+          monthNote={currentMonthNote}
+          onSelectActiveDay={setActiveRowIso}
+          onSaveMoment={handleSaveMoment}
+          onSaveMonthNote={handleSaveMonthNote}
+        />
+        <TrackingMatrix
+          monthKey={monthKey}
+          days={days}
+          todayIso={todayIso}
+          activeTopics={activeTopics}
+          topicCompletionById={analytics.topicCompletionById}
+          dailyLogs={data.dailyLogs}
+          topicEntries={data.topicEntries}
+          focusedCell={focusedCell}
+          activeRowIso={activeRowIso}
+          jumpNonce={jumpNonce}
+          editingCell={editingCell}
+          onFocusCell={setFocusedCell}
+          onStartEditing={setEditingCell}
+          onSelectActiveDay={setActiveRowIso}
+          onCycleBinary={handleCycleBinary}
+          onToggleGrace={handleToggleGrace}
+          onSetNumeric={handleSetNumeric}
+          onSetWeight={handleSetWeight}
+          onSetDailyScore={handleSetDailyScore}
+          onOpenTopics={() => setTopicModalOpen(true)}
+        />
+      </main>
+
+      {/* Mobile Fallback (< 768px): Single-Card "Today Only" Quick-Log View */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
+        <MobileTodayCard
+          selectedIso={mobileDateIso}
+          todayIso={todayIso}
+          topics={data.topics}
+          dailyLog={data.dailyLogs[mobileDateIso]}
+          topicEntries={data.topicEntries}
+          monthNote={mobileMonthNote}
+          overallPct={analytics.overallPct}
+          currentStreak={analytics.currentStreak}
+          onSelectDate={(iso) => {
+            setMobileDateIso(iso);
+            const mk = iso.slice(0, 7);
+            if (mk !== monthKey) setMonthKey(mk);
+          }}
+          onSaveMoment={handleSaveMoment}
+          onSetWeight={handleSetWeight}
+          onSetDailyScore={handleSetDailyScore}
+          onCycleBinary={handleCycleBinary}
+          onToggleGrace={handleToggleGrace}
+          onSetNumeric={handleSetNumeric}
+          onSaveMonthNote={handleSaveMonthNote}
+        />
+      </div>
+
+      {/* Pinned Bottom Strip */}
+      <BottomStatusStrip
+        overallPct={analytics.overallPct}
+        currentStreak={analytics.currentStreak}
+        bestStreak={analytics.bestStreak}
+        lastSyncedAt={data.lastSyncedAt}
+        syncSource={data.syncSource}
+        insightText={analytics.insightText}
+        onOpenSyncDialog={() => setSyncDialogOpen(true)}
+      />
+
+      {/* Modals & Drawers */}
+      <TopicManagerDialog
+        open={topicModalOpen}
+        monthKey={monthKey}
+        topics={data.topics}
+        onClose={() => setTopicModalOpen(false)}
+        onAddTopic={handleAddTopic}
+        onUpdateTopic={handleUpdateTopic}
+        onReorderTopic={handleReorderTopic}
+        onArchiveTopic={handleArchiveTopic}
+        onRestoreTopic={handleRestoreTopic}
+        onBulkImportTopics={handleBulkImportTopics}
+      />
+
+      <AnalyticsDrawer
+        open={analyticsOpen}
+        data={data}
+        monthKey={monthKey}
+        todayIso={todayIso}
+        onClose={() => setAnalyticsOpen(false)}
+        onUpdateTargetWeight={handleUpdateTargetWeight}
+      />
+
+      <SyncStatusDialog
+        open={syncDialogOpen}
+        lastSyncedAt={data.lastSyncedAt}
+        syncSource={data.syncSource}
+        onClose={() => setSyncDialogOpen(false)}
+        onPushSupabase={handlePushSupabase}
+        onPullSupabase={handlePullSupabase}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-14 right-4 z-50 rounded-md border px-3 py-2 font-mono text-xs shadow-lg ${
+            toast.tone === "error"
+              ? "border-danger/40 bg-danger-soft text-danger"
+              : "border-hairline-strong bg-surface text-ink"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}

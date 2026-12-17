@@ -34,7 +34,7 @@ create table if not exists public.topics (
   archived_at date,
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
-  constraint topics_archive_after_start check (archived_at is null or archived_at >= active_from - interval '1 day')
+  constraint topics_archive_after_start check (archived_at is null or archived_at >= (active_from - 1))
 );
 
 create index if not exists idx_topics_user_order

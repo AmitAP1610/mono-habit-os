@@ -75,7 +75,7 @@ export function TopBar({
           M
         </span>
         <h1 className="truncate font-mono text-xs font-semibold tracking-tight text-ink sm:text-[13px]">
-          MONO <span className="text-accent">//</span> Habit &amp; Life OS
+          MONO <span className="text-accent">{"//"}</span> Habit &amp; Life OS
         </h1>
       </div>
 

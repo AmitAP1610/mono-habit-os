@@ -316,7 +316,7 @@ export function TrackingMatrix({
               </caption>
 
               <thead className="sticky top-0 z-20 bg-surface">
-                <tr className="h-[132px]">
+                <tr className="h-[148px]">
                   {/* Sticky Day Corner */}
                   <th
                     scope="col"
@@ -379,7 +379,7 @@ export function TrackingMatrix({
                             aria-hidden="true"
                           />
                           <span
-                            className={`vertical-header max-h-[82px] overflow-hidden text-ellipsis text-[11px] font-medium leading-none ${
+                            className={`vertical-header max-h-[96px] overflow-hidden text-ellipsis text-[11px] font-medium leading-none ${
                               isArchived ? "italic text-muted-subtle" : "text-ink"
                             }`}
                           >
