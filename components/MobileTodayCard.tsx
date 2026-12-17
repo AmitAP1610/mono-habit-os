@@ -78,7 +78,7 @@ export function MobileTodayCard({
             <div className="text-xs font-semibold uppercase tracking-wide text-accent-text">
               {isToday ? "Today Only · Quick Log" : "Day Quick Log"}
             </div>
-            <div className="text-sm font-semibold text-ink">
+            <div className="text-base font-bold text-ink">
               {formatReadableDate(selectedIso)}
             </div>
           </div>
@@ -94,12 +94,12 @@ export function MobileTodayCard({
         </div>
 
         {/* Mini Month Progress Strip */}
-        <div className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[13px] tabular-nums">
+        <div className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[15px] tabular-nums">
           <span className="text-muted-text">
-            Month <strong className="text-ink">{overallPct}%</strong>
+            Month <strong className="font-mono text-ink">{overallPct}%</strong>
           </span>
           <span className="text-muted-text">
-            Streak <strong className="text-accent-text">{currentStreak}d</strong>
+            Streak <strong className="font-mono text-accent-text">{currentStreak}d</strong>
           </span>
           {!isToday && (
             <button
@@ -127,7 +127,7 @@ export function MobileTodayCard({
               value={dailyLog?.moment_text ?? ""}
               onChange={(e) => onSaveMoment(selectedIso, e.target.value)}
               placeholder="One line worth remembering…"
-              className="w-full rounded-md border border-hairline bg-canvas px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-accent focus:bg-surface focus:outline-none"
+              className="w-full rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink placeholder:text-muted/70 focus:border-accent focus:bg-surface focus:outline-none"
             />
           </div>
 
@@ -154,7 +154,7 @@ export function MobileTodayCard({
                   }
                 }}
                 placeholder="73.0"
-                className="no-spinners h-11 w-full rounded-md border border-hairline bg-canvas px-2 text-center font-mono text-sm font-semibold text-sage-text tabular-nums focus:border-sage focus:bg-surface focus:outline-none"
+                className="no-spinners h-11 w-full rounded-md border border-hairline bg-canvas px-2 text-center font-mono text-base font-semibold text-sage-text tabular-nums focus:border-sage focus:bg-surface focus:outline-none"
               />
             </div>
 
@@ -171,7 +171,7 @@ export function MobileTodayCard({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSetDailyScore(selectedIso, active ? null : n)}
-                      className={`h-11 rounded-md border font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                      className={`h-11 rounded-md border font-mono text-[15px] font-semibold tabular-nums transition-colors cursor-pointer ${
                         active
                           ? "border-sage bg-sage text-white"
                           : "border-hairline bg-canvas text-ink hover:bg-surface-hover"
@@ -192,7 +192,7 @@ export function MobileTodayCard({
             </div>
 
             {activeTodayTopics.length === 0 && (
-              <div className="rounded-lg border border-dashed border-hairline-strong bg-canvas/60 p-4 text-center text-sm text-muted-text">
+              <div className="rounded-lg border border-dashed border-hairline-strong bg-canvas/60 p-4 text-center text-[15px] text-muted-text">
                 Blank tracker — tap <strong className="text-accent-text">+ Topics</strong> in the top bar to add your own habits or metrics.
               </div>
             )}
@@ -217,7 +217,7 @@ export function MobileTodayCard({
                     }`}
                   >
                     <div>
-                      <div className="text-sm font-medium text-ink">{topic.name}</div>
+                      <div className="text-[15px] font-medium text-ink">{topic.name}</div>
                       <div className="text-xs text-muted-subtle">
                         {topic.category} · Tap: Done → Grace → Clear
                       </div>
@@ -245,7 +245,7 @@ export function MobileTodayCard({
                   >
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-sm font-medium text-ink">{topic.name}</div>
+                        <div className="text-[15px] font-medium text-ink">{topic.name}</div>
                         <div className="text-xs text-muted-subtle">
                           Goal {topic.target_value}/5
                         </div>
@@ -300,7 +300,7 @@ export function MobileTodayCard({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-ink">
+                      <div className="truncate text-[15px] font-medium text-ink">
                         {topic.name}
                       </div>
                       <div className="text-xs text-muted-subtle tabular-nums">
@@ -350,7 +350,7 @@ export function MobileTodayCard({
                             }
                           }
                         }}
-                        className="no-spinners h-10 w-full rounded-md border border-hairline bg-surface px-2 text-center font-mono text-sm font-semibold text-sage-text tabular-nums"
+                        className="no-spinners h-11 w-full rounded-md border border-hairline bg-surface px-2 text-center font-mono text-base font-semibold text-sage-text tabular-nums"
                       />
                     </div>
                     <button
@@ -399,28 +399,28 @@ export function MobileTodayCard({
                   value={monthNote.biggest_win}
                   onChange={(e) => onSaveMonthNote({ biggest_win: e.target.value })}
                   placeholder="Biggest Win…"
-                  className="w-full rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
+                  className="w-full rounded border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
                 />
                 <input
                   type="text"
                   value={monthNote.slowed_down}
                   onChange={(e) => onSaveMonthNote({ slowed_down: e.target.value })}
                   placeholder="What Slowed Me Down…"
-                  className="w-full rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
+                  className="w-full rounded border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
                 />
                 <input
                   type="text"
                   value={monthNote.one_adjustment}
                   onChange={(e) => onSaveMonthNote({ one_adjustment: e.target.value })}
                   placeholder="One Adjustment…"
-                  className="w-full rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
+                  className="w-full rounded border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
                 />
                 <textarea
                   rows={2}
                   value={monthNote.next_month_note}
                   onChange={(e) => onSaveMonthNote({ next_month_note: e.target.value })}
                   placeholder="Next Month Staging Note…"
-                  className="w-full resize-none rounded border border-hairline bg-canvas px-3 py-2 text-sm text-ink"
+                  className="w-full resize-none rounded border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
                 />
               </div>
             )}

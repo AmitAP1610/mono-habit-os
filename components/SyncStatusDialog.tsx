@@ -230,32 +230,34 @@ export function SyncStatusDialog({
                 </div>
               </>
             ) : (
-              <form onSubmit={handleMagicLink} className="space-y-2.5">
-                <label
-                  htmlFor="supabase-email"
-                  className="block text-xs font-semibold uppercase tracking-wide text-muted-text"
-                >
-                  Sign in via Magic Link
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="supabase-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@domain.com"
-                    className="min-w-0 flex-1 rounded-md border border-hairline-strong bg-canvas px-3.5 py-2.5 text-[15px] text-ink"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="rounded-md bg-sage px-4 py-2.5 text-[15px] font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              <div className="space-y-3">
+                <form onSubmit={handleMagicLink} className="space-y-2.5">
+                  <label
+                    htmlFor="supabase-email"
+                    className="block text-xs font-semibold uppercase tracking-wide text-muted-text"
                   >
-                    Send Link
-                  </button>
-                </div>
-              </form>
+                    Sign in via Magic Link
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="supabase-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@gmail.com"
+                      className="min-w-0 flex-1 rounded-md border border-hairline-strong bg-canvas px-3.5 py-2.5 text-[15px] text-ink"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-md bg-sage px-4 py-2.5 text-[15px] font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                    >
+                      Send Link
+                    </button>
+                  </div>
+                </form>
+              </div>
             )}
           </div>
         )}

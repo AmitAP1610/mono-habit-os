@@ -23,8 +23,8 @@ import type {
 import {
   getCurrentMonthKey,
   getFirstDayOfMonth,
+  getMonthCompactLabel,
   getMonthDays,
-  getMonthLabel,
   getTodayIso,
   makeEntryKey,
   shiftMonthKey,
@@ -42,9 +42,12 @@ import {
   validateBackupPayload,
 } from "@/lib/storage";
 import {
+  formatAccountLabel,
+  getSupabaseClient,
   isSupabaseConfigured,
   pullStoreFromSupabase,
   pushStoreToSupabase,
+  signOutUser,
 } from "@/lib/supabase";
 import { TopBar } from "@/components/TopBar";
 import { SectionGuideBar } from "@/components/SectionGuideBar";
@@ -55,6 +58,7 @@ import { MobileTodayCard } from "@/components/MobileTodayCard";
 import { TopicManagerDialog } from "@/components/TopicManagerDialog";
 import { AnalyticsDrawer } from "@/components/AnalyticsDrawer";
 import { SyncStatusDialog } from "@/components/SyncStatusDialog";
+import { AuthDialog, type AuthenticatedUser } from "@/components/AuthDialog";
 
 const DEFAULT_MONTH = "2026-12";
 const DEFAULT_TODAY = "2026-12-17";
@@ -101,6 +105,12 @@ export function HabitOSApp() {
   const [topicModalOpen, setTopicModalOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const cloudReadyForUserRef = useRef<string | null>(null);
+  const pushTimerRef = useRef<number | null>(null);
+  const dataVersionRef = useRef(0);
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -110,9 +120,9 @@ export function HabitOSApp() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Hydrate persisted state, local date, theme, and guide preference after mount
+  // Hydrate guest/local cache, local date, theme, guide preference, and active Supabase session after mount
   useEffect(() => {
-    const localData = loadStoreFromLocalStorage();
+    const localData = loadStoreFromLocalStorage(null);
     const realToday = getTodayIso();
     const realMonth = getCurrentMonthKey();
     let initialTheme: ThemeMode = "light";
@@ -136,13 +146,74 @@ export function HabitOSApp() {
       setGuideEnabled(initialGuide);
       setHydrated(true);
     });
-  }, []);
 
-  // Persist to localStorage on every data change once hydrated
+    // Show Google / OAuth callback error toast if redirected back with ?auth_error=...
+    try {
+      const url = new URL(window.location.href);
+      const authErr = url.searchParams.get("auth_error");
+      if (authErr) {
+        url.searchParams.delete("auth_error");
+        window.history.replaceState({}, "", url.toString());
+        window.setTimeout(() => showToast(`Sign-in error: ${authErr}`, "error"), 80);
+      }
+    } catch {
+      // ignore URL errors
+    }
+
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    client.auth.getUser().then(async ({ data: authRes }) => {
+      const u = authRes.user;
+      if (!u) return;
+      const nextUser: AuthenticatedUser = {
+        id: u.id,
+        label: formatAccountLabel(u),
+        email: u.email ?? "",
+      };
+      const scopedLocal = loadStoreFromLocalStorage(u.id);
+      startTransition(() => {
+        setAuthUser(nextUser);
+        setData(scopedLocal);
+      });
+      const pulled = await pullStoreFromSupabase(scopedLocal.settings);
+      if (pulled.ok) {
+        cloudReadyForUserRef.current = u.id;
+        startTransition(() => {
+          setData(pulled.data);
+        });
+      }
+    });
+  }, [showToast]);
+
+  // Persist to per-user isolated localStorage cache on every data change once hydrated
   useEffect(() => {
     if (!hydrated) return;
-    saveStoreToLocalStorage(data);
-  }, [data, hydrated]);
+    saveStoreToLocalStorage(data, authUser?.id ?? null);
+  }, [data, hydrated, authUser?.id]);
+
+  // Debounced auto-sync to Supabase whenever an authenticated user edits data
+  useEffect(() => {
+    if (!hydrated || !authUser) return;
+    if (cloudReadyForUserRef.current !== authUser.id) return;
+    if (dataVersionRef.current === 0) return;
+
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    pushTimerRef.current = window.setTimeout(async () => {
+      const res = await pushStoreToSupabase(data);
+      if (res.ok) {
+        setData((prev) => ({
+          ...prev,
+          lastSyncedAt: res.syncedAt,
+          syncSource: "supabase",
+        }));
+      }
+    }, 1200);
+
+    return () => {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    };
+  }, [data, hydrated, authUser]);
 
   // Keep cross-tab theme preference in sync
   useEffect(() => {
@@ -174,7 +245,7 @@ export function HabitOSApp() {
     [days, monthCustomRows],
   );
 
-  const monthLabel = useMemo(() => getMonthLabel(monthKey), [monthKey]);
+  const monthLabel = useMemo(() => getMonthCompactLabel(monthKey), [monthKey]);
   const isCurrentMonth = monthKey === todayIso.slice(0, 7);
   const showWeightColumn = data.settings.show_weight_column ?? true;
   const weightOffset = showWeightColumn ? 1 : 0;
@@ -201,6 +272,7 @@ export function HabitOSApp() {
   );
 
   const mutateData = useCallback((updater: (prev: HabitStoreData) => HabitStoreData) => {
+    dataVersionRef.current += 1;
     const nowIso = new Date().toISOString();
     setData((prev) => ({
       ...updater(prev),
@@ -709,7 +781,7 @@ export function HabitOSApp() {
   // Global Keyboard Shortcuts: T (Today), Arrows (Matrix Nav), Space/Enter (Cycle/Edit), S (Grace), 0-5 (Quick Score)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (topicModalOpen || analyticsOpen || syncDialogOpen) return;
+      if (topicModalOpen || analyticsOpen || syncDialogOpen || authDialogOpen) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const target = e.target as HTMLElement | null;
@@ -823,6 +895,7 @@ export function HabitOSApp() {
     topicModalOpen,
     analyticsOpen,
     syncDialogOpen,
+    authDialogOpen,
     allRowKeys,
     todayIso,
     activeTopics,
@@ -899,7 +972,9 @@ export function HabitOSApp() {
   }, [showToast]);
 
   const handlePushSupabase = useCallback(async () => {
+    setSyncBusy(true);
     const res = await pushStoreToSupabase(data);
+    setSyncBusy(false);
     if (!res.ok) {
       showToast(res.error, "error");
       return;
@@ -909,18 +984,55 @@ export function HabitOSApp() {
       lastSyncedAt: res.syncedAt,
       syncSource: "supabase",
     }));
-    showToast("Pushed all 4 tables to Supabase.");
+    showToast("Saved to Supabase cloud.");
   }, [data, showToast]);
 
   const handlePullSupabase = useCallback(async () => {
+    setSyncBusy(true);
     const res = await pullStoreFromSupabase(data.settings);
+    setSyncBusy(false);
     if (!res.ok) {
       showToast(res.error, "error");
       return;
     }
     setData(res.data);
-    showToast("Pulled latest data from Supabase.");
+    showToast("Loaded latest data from Supabase.");
   }, [data.settings, showToast]);
+
+  const handleAuthenticated = useCallback(
+    async (user: AuthenticatedUser) => {
+      dataVersionRef.current = 0;
+      cloudReadyForUserRef.current = null;
+      setAuthUser(user);
+      setFocusedCell(null);
+      setEditingCell(null);
+      const scopedLocal = loadStoreFromLocalStorage(user.id);
+      setData(scopedLocal);
+      setSyncBusy(true);
+      const pulled = await pullStoreFromSupabase(scopedLocal.settings);
+      setSyncBusy(false);
+      if (pulled.ok) {
+        cloudReadyForUserRef.current = user.id;
+        setData(pulled.data);
+        showToast(`Signed in as ${user.label}. Cloud workspace loaded.`);
+      } else {
+        showToast(`Signed in as ${user.label}. (${pulled.error})`, "error");
+      }
+    },
+    [showToast],
+  );
+
+  const handleSignOut = useCallback(async () => {
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    await signOutUser();
+    dataVersionRef.current = 0;
+    cloudReadyForUserRef.current = null;
+    setAuthUser(null);
+    setFocusedCell(null);
+    setEditingCell(null);
+    setData(loadStoreFromLocalStorage(null));
+    showToast("Signed out. Switched back to local guest view.");
+  }, [showToast]);
 
   const mobileMonthKey = mobileDateIso.slice(0, 7);
   const mobileMonthNote = data.monthNotes[mobileMonthKey] ?? currentMonthNote;
@@ -934,6 +1046,7 @@ export function HabitOSApp() {
         theme={theme}
         guideEnabled={guideEnabled}
         supabaseConfigured={isSupabaseConfigured}
+        user={authUser}
         onPrevMonth={handlePrevMonth}
         onNextMonth={handleNextMonth}
         onJumpToday={handleJumpToday}
@@ -944,6 +1057,10 @@ export function HabitOSApp() {
         onOpenAnalytics={() => {
           setActiveGuideSection("analytics");
           setAnalyticsOpen(true);
+        }}
+        onOpenAuth={() => {
+          setActiveGuideSection("account");
+          setAuthDialogOpen(true);
         }}
         onToggleTheme={handleToggleTheme}
         onToggleGuide={handleToggleGuide}
@@ -1086,6 +1203,17 @@ export function HabitOSApp() {
         lastSyncedAt={data.lastSyncedAt}
         syncSource={data.syncSource}
         onClose={() => setSyncDialogOpen(false)}
+        onPushSupabase={handlePushSupabase}
+        onPullSupabase={handlePullSupabase}
+      />
+
+      <AuthDialog
+        open={authDialogOpen}
+        user={authUser}
+        syncBusy={syncBusy}
+        onClose={() => setAuthDialogOpen(false)}
+        onAuthenticated={handleAuthenticated}
+        onSignOut={handleSignOut}
         onPushSupabase={handlePushSupabase}
         onPullSupabase={handlePullSupabase}
       />

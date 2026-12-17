@@ -72,14 +72,14 @@ export function LeftJournalPane({
       {/* Pane Header */}
       <div
         onMouseEnter={() => onGuideSection("moments")}
-        className="flex h-11 shrink-0 items-center justify-between border-b border-hairline bg-surface-subtle px-3.5"
+        className="flex h-10 shrink-0 items-center justify-between border-b border-hairline bg-surface-subtle px-3.5"
       >
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-text">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-text">
             Memorable Moments
           </span>
           <SectionHelpTip sectionId="moments" onInspect={onGuideSection} />
-          <span className="rounded border border-hairline bg-surface px-2 py-0.5 text-xs font-medium text-muted-subtle tabular-nums">
+          <span className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-subtle tabular-nums">
             {loggedMomentsCount}/{days.length}
           </span>
         </div>
@@ -124,7 +124,7 @@ export function LeftJournalPane({
             >
               <label
                 htmlFor={`moment-${day.iso}`}
-                className={`flex w-12 shrink-0 select-none items-center gap-1.5 text-[13px] tabular-nums cursor-text ${
+                className={`flex w-12 shrink-0 select-none items-center gap-1 font-mono text-xs tabular-nums cursor-text ${
                   isToday
                     ? "font-bold text-accent-text"
                     : day.isWeekend
@@ -133,7 +133,7 @@ export function LeftJournalPane({
                 }`}
               >
                 <span>{day.dayPadded}</span>
-                <span className="text-xs opacity-75">{day.weekdayLetter}</span>
+                <span className="text-[11px] opacity-75">{day.weekdayLetter}</span>
               </label>
 
               <input
@@ -171,7 +171,7 @@ export function LeftJournalPane({
                     e.currentTarget.blur();
                   }
                 }}
-                className="h-full min-w-0 flex-1 truncate bg-transparent pr-3 text-sm text-ink placeholder:text-muted/65 focus:bg-surface focus:outline-none"
+                className="h-full min-w-0 flex-1 truncate bg-transparent py-1 pr-3 text-sm leading-tight text-ink placeholder:text-muted/65 focus:bg-surface focus:outline-none"
               />
             </div>
           );
@@ -182,7 +182,7 @@ export function LeftJournalPane({
           <>
             <div
               onMouseEnter={() => onGuideSection("custom_rows")}
-              className="flex h-8 items-center gap-1.5 border-b border-hairline bg-surface-subtle px-3 text-xs font-semibold uppercase tracking-wide text-muted-subtle"
+              className="flex h-7 items-center gap-1.5 border-b border-hairline bg-surface-subtle px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-subtle"
             >
               <span>Custom Rows ({customRows.length})</span>
               <SectionHelpTip sectionId="custom_rows" onInspect={onGuideSection} />
@@ -238,7 +238,7 @@ export function LeftJournalPane({
                         e.currentTarget.blur();
                       }
                     }}
-                    className="h-full min-w-0 flex-1 truncate bg-transparent pr-3 text-sm text-ink placeholder:text-muted/65 focus:bg-surface focus:outline-none"
+                    className="h-full min-w-0 flex-1 truncate bg-transparent py-1 pr-3 text-sm leading-tight text-ink placeholder:text-muted/65 focus:bg-surface focus:outline-none"
                   />
                 </div>
               );
@@ -251,10 +251,10 @@ export function LeftJournalPane({
       <div className="shrink-0 border-t border-hairline-strong bg-canvas">
         <div
           onMouseEnter={() => onGuideSection("reflection")}
-          className="flex items-center justify-between border-b border-hairline px-3.5 py-2"
+          className="flex items-center justify-between border-b border-hairline px-3.5 py-1.5"
         >
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-text">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-text">
               Monthly Reflection
             </span>
             <SectionHelpTip sectionId="reflection" onInspect={onGuideSection} />
@@ -280,17 +280,17 @@ export function LeftJournalPane({
         </div>
 
         {notesExpanded && (
-          <div className="space-y-2.5 p-3">
+          <div className="space-y-2 p-2.5">
             {/* Compact 3-prompt Monthly Reflection Box */}
             <div
               onMouseEnter={() => onGuideSection("reflection")}
               onFocus={() => onGuideSection("reflection")}
-              className="space-y-2 rounded-lg border border-hairline bg-surface p-2.5"
+              className="space-y-1.5 rounded-lg border border-hairline bg-surface p-2.5"
             >
               <div>
                 <label
                   htmlFor={`reflect-win-${monthKey}`}
-                  className="mb-1 block text-xs font-semibold text-sage-text"
+                  className="mb-0.5 block text-[13px] font-semibold text-sage-text"
                 >
                   Biggest Win
                 </label>
@@ -300,14 +300,14 @@ export function LeftJournalPane({
                   value={monthNote.biggest_win}
                   onChange={(e) => onSaveMonthNote({ biggest_win: e.target.value })}
                   placeholder="What went right this month?"
-                  className="w-full rounded-md border border-transparent bg-surface-subtle px-2.5 py-1.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
+                  className="w-full rounded border border-transparent bg-surface-subtle px-2.5 py-1.5 text-sm leading-tight text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor={`reflect-slow-${monthKey}`}
-                  className="mb-1 block text-xs font-semibold text-muted-text"
+                  className="mb-0.5 block text-[13px] font-semibold text-muted-text"
                 >
                   What Slowed Me Down
                 </label>
@@ -317,14 +317,14 @@ export function LeftJournalPane({
                   value={monthNote.slowed_down}
                   onChange={(e) => onSaveMonthNote({ slowed_down: e.target.value })}
                   placeholder="Friction, triggers, or energy drains…"
-                  className="w-full rounded-md border border-transparent bg-surface-subtle px-2.5 py-1.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
+                  className="w-full rounded border border-transparent bg-surface-subtle px-2.5 py-1.5 text-sm leading-tight text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor={`reflect-adj-${monthKey}`}
-                  className="mb-1 block text-xs font-semibold text-accent-text"
+                  className="mb-0.5 block text-[13px] font-semibold text-accent-text"
                 >
                   One Adjustment
                 </label>
@@ -334,7 +334,7 @@ export function LeftJournalPane({
                   value={monthNote.one_adjustment}
                   onChange={(e) => onSaveMonthNote({ one_adjustment: e.target.value })}
                   placeholder="Single tweak to try next month…"
-                  className="w-full rounded-md border border-transparent bg-surface-subtle px-2.5 py-1.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
+                  className="w-full rounded border border-transparent bg-surface-subtle px-2.5 py-1.5 text-sm leading-tight text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
                 />
               </div>
             </div>
@@ -347,13 +347,13 @@ export function LeftJournalPane({
             >
               <label
                 htmlFor={`staging-${monthKey}`}
-                className="mb-1 flex items-center justify-between text-xs font-semibold text-muted-text"
+                className="mb-1 flex items-center justify-between text-[13px] font-semibold text-muted-text"
               >
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1">
                   Next Month Staging Note
                   <SectionHelpTip sectionId="staging" onInspect={onGuideSection} />
                 </span>
-                <span className="font-normal text-muted-subtle">
+                <span className="text-xs font-normal text-muted-subtle">
                   → {nextMonthLabel}
                 </span>
               </label>
@@ -363,7 +363,7 @@ export function LeftJournalPane({
                 value={monthNote.next_month_note}
                 onChange={(e) => onSaveMonthNote({ next_month_note: e.target.value })}
                 placeholder="Habits to add, archive, or tweak next month…"
-                className="w-full resize-none rounded-md border border-transparent bg-surface-subtle px-2.5 py-1.5 text-[13px] leading-snug text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
+                className="w-full resize-none rounded border border-transparent bg-surface-subtle px-2.5 py-1.5 text-sm leading-tight text-ink placeholder:text-muted/70 focus:border-accent/60 focus:bg-surface focus:outline-none"
               />
             </div>
           </div>

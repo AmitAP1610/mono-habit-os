@@ -14,6 +14,8 @@ import {
 
 export const isSupabaseConfigured: boolean = isConfigured;
 
+const SYNTHETIC_EMAIL_DOMAIN = "mono-habit.app";
+
 let cachedClient: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
@@ -22,6 +24,179 @@ export function getSupabaseClient(): SupabaseClient | null {
     cachedClient = createBrowserSupabaseClient();
   }
   return cachedClient;
+}
+
+/**
+ * Converts a User ID (e.g. "amit") or email into a Supabase Auth email.
+ * Real emails containing "@" are passed through unchanged.
+ */
+export function resolveAuthEmail(identifier: string): {
+  email: string;
+  displayId: string;
+  isSynthetic: boolean;
+} {
+  const cleaned = identifier.trim().toLowerCase();
+  if (cleaned.includes("@")) {
+    return {
+      email: cleaned,
+      displayId: cleaned.split("@")[0] ?? cleaned,
+      isSynthetic: false,
+    };
+  }
+  const safeId = cleaned.replace(/[^a-z0-9._-]/g, "");
+  return {
+    email: `${safeId}@${SYNTHETIC_EMAIL_DOMAIN}`,
+    displayId: safeId,
+    isSynthetic: true,
+  };
+}
+
+export function formatAccountLabel(user: {
+  email?: string | null;
+  user_metadata?: Record<string, unknown>;
+} | null): string {
+  if (!user) return "";
+  const metaName =
+    typeof user.user_metadata?.display_name === "string"
+      ? user.user_metadata.display_name.trim()
+      : "";
+  if (metaName) return metaName;
+  const email = user.email ?? "";
+  if (email.endsWith(`@${SYNTHETIC_EMAIL_DOMAIN}`)) {
+    return email.slice(0, -(SYNTHETIC_EMAIL_DOMAIN.length + 1));
+  }
+  return email;
+}
+
+export async function signInWithIdentifier(
+  identifier: string,
+  password: string,
+): Promise<
+  | { ok: true; userId: string; label: string; email: string }
+  | { ok: false; error: string }
+> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase environment variables are not configured." };
+  }
+  const { email, isSynthetic } = resolveAuthEmail(identifier);
+  if (!email || !password) {
+    return { ok: false, error: "Enter your User ID (or email) and password." };
+  }
+  const { data, error } = await client.auth.signInWithPassword({
+    email,
+    password,
+  });
+  if (error || !data.user) {
+    const rawMsg = error?.message ?? "Sign-in failed.";
+    if (isSynthetic && rawMsg.toLowerCase().includes("email not confirmed")) {
+      return {
+        ok: false,
+        error:
+          "Email confirmation is enabled in Supabase. Turn off 'Confirm email' under Authentication → Sign In / Providers → Email for instant User ID login, or sign in with a real email.",
+      };
+    }
+    return { ok: false, error: rawMsg };
+  }
+  return {
+    ok: true,
+    userId: data.user.id,
+    label: formatAccountLabel(data.user),
+    email: data.user.email ?? email,
+  };
+}
+
+export async function signUpWithIdentifier(
+  identifier: string,
+  password: string,
+  displayName?: string,
+): Promise<
+  | { ok: true; signedIn: true; userId: string; label: string; email: string }
+  | { ok: true; signedIn: false; message: string }
+  | { ok: false; error: string }
+> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase environment variables are not configured." };
+  }
+  const trimmed = identifier.trim();
+  const { email, displayId, isSynthetic } = resolveAuthEmail(trimmed);
+  if (!trimmed || (isSynthetic && displayId.length < 3)) {
+    return { ok: false, error: "User ID must be at least 3 characters (letters, numbers, ., _, -)." };
+  }
+  if (password.length < 6) {
+    return { ok: false, error: "Password must be at least 6 characters." };
+  }
+
+  const label = (displayName ?? "").trim() || displayId;
+  const { data, error } = await client.auth.signUp({
+    email,
+    password,
+    options: {
+      emailRedirectTo: `${window.location.origin}/auth/callback`,
+      data: { display_name: label },
+    },
+  });
+
+  if (error || !data.user) {
+    return { ok: false, error: error?.message ?? "Could not create account." };
+  }
+
+  if (data.session) {
+    return {
+      ok: true,
+      signedIn: true,
+      userId: data.user.id,
+      label: formatAccountLabel(data.user),
+      email: data.user.email ?? email,
+    };
+  }
+
+  return {
+    ok: true,
+    signedIn: false,
+    message: isSynthetic
+      ? "Account created, but Supabase currently requires email confirmation. Turn off 'Confirm email' in Supabase Dashboard (Authentication → Sign In / Providers → Email) so User IDs sign in instantly — or sign up with a real email."
+      : `Account created! Check ${email} and click the confirmation link to activate your account.`,
+  };
+}
+
+export async function signInWithGoogle(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase environment variables are not configured." };
+  }
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${window.location.origin}/auth/callback`,
+      queryParams: {
+        prompt: "select_account",
+      },
+    },
+  });
+  if (error) {
+    const msg = error.message ?? "Google sign-in failed.";
+    if (
+      msg.toLowerCase().includes("provider is not enabled") ||
+      msg.toLowerCase().includes("unsupported provider")
+    ) {
+      return {
+        ok: false,
+        error:
+          "Google sign-in is not enabled yet. Open Supabase Dashboard → Authentication → Sign In / Providers → Google and add your Google Client ID & Secret.",
+      };
+    }
+    return { ok: false, error: msg };
+  }
+  return { ok: true };
+}
+
+export async function signOutUser(): Promise<void> {
+  const client = getSupabaseClient();
+  await client?.auth.signOut();
 }
 
 /**

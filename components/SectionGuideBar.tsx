@@ -16,9 +16,9 @@ export function SectionGuideBar({ sectionId, onDismiss }: SectionGuideBarProps) 
     <div
       role="status"
       aria-live="polite"
-      className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline bg-accent-soft px-3.5 py-2 text-[13px] md:px-5"
+      className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline bg-accent-soft px-3.5 py-1.5 text-[13px] md:px-4"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2">
         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-accent/40 bg-surface text-accent-text">
           <Compass className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
@@ -36,9 +36,9 @@ export function SectionGuideBar({ sectionId, onDismiss }: SectionGuideBarProps) 
         onClick={onDismiss}
         aria-label="Hide section guide bar"
         title="Hide Guide Bar (toggle anytime in Top Bar)"
-        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-text hover:bg-surface hover:text-ink cursor-pointer"
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-text hover:bg-surface hover:text-ink cursor-pointer"
       >
-        <X className="h-4 w-4" aria-hidden="true" />
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     </div>
   );

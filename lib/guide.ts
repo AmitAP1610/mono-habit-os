@@ -104,6 +104,14 @@ export const SECTION_GUIDES: Record<GuideSectionId, SectionGuideInfo> = {
     howTo:
       "Download a JSON backup regularly if you run strictly in local-first browser storage.",
   },
+  account: {
+    id: "account",
+    title: "Multi-User Account & Sync",
+    purpose:
+      "Sign in or create an account with a User ID (or email) and password so every user gets their own private, cloud-synced workspace.",
+    howTo:
+      "Edits auto-sync to Supabase when signed in. Sign out anytime to let another user log in on the same device.",
+  },
   status: {
     id: "status",
     title: "Status & Streak Strip",

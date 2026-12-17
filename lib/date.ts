@@ -85,6 +85,11 @@ export function getMonthLabel(monthKey: string): string {
   return `${MONTH_NAMES[month - 1]} ${year}`;
 }
 
+export function getMonthCompactLabel(monthKey: string): string {
+  const { year, month } = parseMonthKey(monthKey);
+  return `${MONTH_SHORT[month - 1]} ${year}`;
+}
+
 export function getMonthShortLabel(monthIndexZeroBased: number): string {
   return MONTH_SHORT[monthIndexZeroBased] ?? "";
 }

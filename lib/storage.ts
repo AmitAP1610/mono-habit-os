@@ -18,15 +18,23 @@ export function makeUuid(): string {
   });
 }
 
-export function loadStoreFromLocalStorage(): HabitStoreData {
+export function getScopedStorageKey(userId: string | null): string {
+  return userId ? `${STORAGE_KEY}:${userId}` : `${STORAGE_KEY}:guest`;
+}
+
+export function loadStoreFromLocalStorage(userId: string | null = null): HabitStoreData {
   if (typeof window === "undefined") {
     return createEmptyStoreData();
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const key = getScopedStorageKey(userId);
+    // Migrate legacy single-user v2 key into guest scope once if present
+    const raw =
+      window.localStorage.getItem(key) ??
+      (!userId ? window.localStorage.getItem(STORAGE_KEY) : null);
     if (!raw) {
       const blank = createEmptyStoreData();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(blank));
+      window.localStorage.setItem(key, JSON.stringify(blank));
       return blank;
     }
     const parsed = JSON.parse(raw) as unknown;
@@ -38,10 +46,13 @@ export function loadStoreFromLocalStorage(): HabitStoreData {
   }
 }
 
-export function saveStoreToLocalStorage(data: HabitStoreData): boolean {
+export function saveStoreToLocalStorage(
+  data: HabitStoreData,
+  userId: string | null = null,
+): boolean {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    window.localStorage.setItem(getScopedStorageKey(userId), JSON.stringify(data));
     return true;
   } catch {
     return false;

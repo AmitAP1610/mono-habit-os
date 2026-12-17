@@ -116,5 +116,6 @@ export type GuideSectionId =
   | "topics"
   | "analytics"
   | "backup"
+  | "account"
   | "status"
   | "mobile";

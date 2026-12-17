@@ -51,8 +51,8 @@ const TOOLTIP_STYLE = {
   background: "var(--surface)",
   border: "1px solid var(--border)",
   borderRadius: 8,
-  fontSize: 13,
-  fontFamily: "var(--font-sans)",
+  fontSize: 12,
+  fontFamily: "var(--font-mono)",
   color: "var(--ink)",
 } as const;
 
@@ -264,10 +264,10 @@ export function AnalyticsDrawer({
                   </ResponsiveContainer>
                 )}
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-ink tabular-nums">
+                  <span className="font-mono text-2xl font-bold text-ink tabular-nums">
                     {analytics.overallPct}%
                   </span>
-                  <span className="text-sm text-muted-subtle tabular-nums">
+                  <span className="font-mono text-xs text-muted-subtle tabular-nums">
                     {analytics.overallDoneUnits}/{analytics.overallPossibleUnits}
                   </span>
                 </div>
@@ -308,13 +308,13 @@ export function AnalyticsDrawer({
                       />
                       <XAxis
                         dataKey="week"
-                        tick={{ fontSize: 12, fill: "var(--muted-text)" }}
+                        tick={{ fontSize: 12, fill: "var(--muted-text)", fontFamily: "var(--font-mono)" }}
                         axisLine={{ stroke: "var(--border)" }}
                         tickLine={false}
                       />
                       <YAxis
                         domain={[0, 100]}
-                        tick={{ fontSize: 12, fill: "var(--muted-text)" }}
+                        tick={{ fontSize: 12, fill: "var(--muted-text)", fontFamily: "var(--font-mono)" }}
                         axisLine={false}
                         tickLine={false}
                       />
@@ -386,7 +386,7 @@ export function AnalyticsDrawer({
                             </span>
                           )}
                         </div>
-                        <div className="flex justify-between text-sm tabular-nums sm:contents sm:text-right">
+                        <div className="flex justify-between font-mono text-xs tabular-nums sm:contents sm:text-right">
                           <span className="text-muted-subtle">
                             <span className="sm:hidden">G: </span>
                             {row.goalLabel}
@@ -472,7 +472,7 @@ export function AnalyticsDrawer({
                     />
                     <XAxis
                       dataKey="day"
-                      tick={{ fontSize: 12, fill: "var(--muted-text)" }}
+                      tick={{ fontSize: 12, fill: "var(--muted-text)", fontFamily: "var(--font-mono)" }}
                       axisLine={{ stroke: "var(--border)" }}
                       tickLine={false}
                       interval="preserveStartEnd"
@@ -480,7 +480,7 @@ export function AnalyticsDrawer({
                     <YAxis
                       yAxisId="weight"
                       domain={[weightMin, weightMax]}
-                      tick={{ fontSize: 12, fill: "var(--sage-text)" }}
+                      tick={{ fontSize: 12, fill: "var(--sage-text)", fontFamily: "var(--font-mono)" }}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -489,7 +489,7 @@ export function AnalyticsDrawer({
                       orientation="right"
                       domain={[0, 5]}
                       ticks={[0, 1, 2, 3, 4, 5]}
-                      tick={{ fontSize: 12, fill: "var(--accent-text)" }}
+                      tick={{ fontSize: 12, fill: "var(--accent-text)", fontFamily: "var(--font-mono)" }}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -508,6 +508,7 @@ export function AnalyticsDrawer({
                         position: "insideTopRight",
                         fill: "var(--sage-text)",
                         fontSize: 12,
+                        fontFamily: "var(--font-mono)",
                       }}
                     />
                     <Line
@@ -568,7 +569,7 @@ export function AnalyticsDrawer({
 
             <div className="journal-scroll overflow-x-auto pb-1.5">
               <div className="w-max">
-                <div className="relative mb-1.5 h-5 text-xs font-medium text-muted-subtle">
+                <div className="relative mb-1.5 h-5 font-mono text-xs font-medium text-muted-subtle">
                   {monthMarkers.map((m) => (
                     <span
                       key={m.label + m.weekIdx}

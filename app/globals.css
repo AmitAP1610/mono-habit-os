@@ -91,11 +91,11 @@
   --color-ink: var(--ink);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Base layout — normal readable app typography */
+/* Base layout — Inter sans-serif, comfortable readable scale */
 html,
 body {
   background-color: var(--canvas);
@@ -154,9 +154,9 @@ body {
   white-space: nowrap;
 }
 
-/* Fixed matrix row geometry for comfortable text & pixel-aligned SVG dot plot */
+/* Comfortable matrix row geometry with crisp SVG dot-plot alignment */
 .matrix-row {
-  height: 38px;
+  height: 34px;
 }
 
 /* Accessible focus outlines */
