@@ -10,6 +10,8 @@ create extension if not exists "pgcrypto";
 create or replace function public.handle_updated_at()
 returns trigger
 language plpgsql
+security invoker
+set search_path = ''
 as $$
 begin
   new.updated_at = timezone('utc', now());
@@ -122,109 +124,135 @@ create trigger set_month_notes_updated_at
   for each row execute function public.handle_updated_at();
 
 -- -----------------------------------------------------------------------------
--- Row-Level Security (RLS)
+-- Row-Level Security (RLS) & Explicit Grants
 -- -----------------------------------------------------------------------------
 alter table public.topics enable row level security;
 alter table public.daily_logs enable row level security;
 alter table public.topic_entries enable row level security;
 alter table public.month_notes enable row level security;
 
+revoke all on public.topics from anon;
+revoke all on public.daily_logs from anon;
+revoke all on public.topic_entries from anon;
+revoke all on public.month_notes from anon;
+
+grant select, insert, update, delete on public.topics to authenticated;
+grant select, insert, update, delete on public.daily_logs to authenticated;
+grant select, insert, update, delete on public.topic_entries to authenticated;
+grant select, insert, update, delete on public.month_notes to authenticated;
+
 -- topics policies
 drop policy if exists "Users can view own topics" on public.topics;
 create policy "Users can view own topics"
   on public.topics for select
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can insert own topics" on public.topics;
 create policy "Users can insert own topics"
   on public.topics for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own topics" on public.topics;
 create policy "Users can update own topics"
   on public.topics for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own topics" on public.topics;
 create policy "Users can delete own topics"
   on public.topics for delete
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 -- daily_logs policies
 drop policy if exists "Users can view own daily logs" on public.daily_logs;
 create policy "Users can view own daily logs"
   on public.daily_logs for select
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can insert own daily logs" on public.daily_logs;
 create policy "Users can insert own daily logs"
   on public.daily_logs for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own daily logs" on public.daily_logs;
 create policy "Users can update own daily logs"
   on public.daily_logs for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own daily logs" on public.daily_logs;
 create policy "Users can delete own daily logs"
   on public.daily_logs for delete
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 -- topic_entries policies (also verify referenced topic belongs to user)
 drop policy if exists "Users can view own topic entries" on public.topic_entries;
 create policy "Users can view own topic entries"
   on public.topic_entries for select
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can insert own topic entries" on public.topic_entries;
 create policy "Users can insert own topic entries"
   on public.topic_entries for insert
+  to authenticated
   with check (
-    auth.uid() = user_id
+    (select auth.uid()) = user_id
     and exists (
       select 1 from public.topics t
-      where t.id = topic_id and t.user_id = auth.uid()
+      where t.id = topic_id and t.user_id = (select auth.uid())
     )
   );
 
 drop policy if exists "Users can update own topic entries" on public.topic_entries;
 create policy "Users can update own topic entries"
   on public.topic_entries for update
-  using (auth.uid() = user_id)
+  to authenticated
+  using ((select auth.uid()) = user_id)
   with check (
-    auth.uid() = user_id
+    (select auth.uid()) = user_id
     and exists (
       select 1 from public.topics t
-      where t.id = topic_id and t.user_id = auth.uid()
+      where t.id = topic_id and t.user_id = (select auth.uid())
     )
   );
 
 drop policy if exists "Users can delete own topic entries" on public.topic_entries;
 create policy "Users can delete own topic entries"
   on public.topic_entries for delete
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 -- month_notes policies
 drop policy if exists "Users can view own month notes" on public.month_notes;
 create policy "Users can view own month notes"
   on public.month_notes for select
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can insert own month notes" on public.month_notes;
 create policy "Users can insert own month notes"
   on public.month_notes for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own month notes" on public.month_notes;
 create policy "Users can update own month notes"
   on public.month_notes for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own month notes" on public.month_notes;
 create policy "Users can delete own month notes"
   on public.month_notes for delete
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);

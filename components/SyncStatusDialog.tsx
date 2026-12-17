@@ -66,7 +66,7 @@ export function SyncStatusDialog({
     setStatusMsg(null);
     const { error } = await client.auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: window.location.origin },
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
     });
     setBusy(false);
     setStatusMsg(
