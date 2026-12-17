@@ -21,6 +21,14 @@ export async function GET(request: NextRequest) {
     const supabase = createClient(cookieStore);
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      const forwardedHost = request.headers.get("x-forwarded-host");
+      const isLocalEnv = process.env.NODE_ENV === "development";
+      if (isLocalEnv) {
+        return NextResponse.redirect(`${origin}${safeNext}`);
+      }
+      if (forwardedHost) {
+        return NextResponse.redirect(`https://${forwardedHost}${safeNext}`);
+      }
       return NextResponse.redirect(`${origin}${safeNext}`);
     }
     return NextResponse.redirect(
