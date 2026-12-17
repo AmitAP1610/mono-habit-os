@@ -1,26 +1,298 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root,
+[data-theme="light"] {
+  --canvas: #f8f7f4;
+  --grid-line: #e5e2dc;
+  --surface: #ffffff;
+  --surface-subtle: #f3f1ec;
+  --surface-hover: #f5f2eb;
+  --border: #e5e2dc;
+  --border-strong: #d3cec4;
+  --accent: #d97706;
+  --accent-text: #b45309;
+  --accent-soft: #fef3c7;
+  --accent-row: rgba(217, 119, 6, 0.08);
+  --sage: #059669;
+  --sage-text: #047857;
+  --sage-soft: #d1fae5;
+  --muted: #9ca3af;
+  --muted-text: #57534e;
+  --muted-subtle: #71717a;
+  --ink: #18181b;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --weekend-bg: rgba(229, 226, 220, 0.28);
+  --backdrop: rgba(24, 24, 27, 0.36);
+  --shadow-panel: 0 12px 36px rgba(24, 24, 27, 0.14);
+  --scrollbar-thumb: #c4bfb4;
+  --scrollbar-track: transparent;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --canvas: #141518;
+  --grid-line: #1f2227;
+  --surface: #1b1d22;
+  --surface-subtle: #22252b;
+  --surface-hover: #242830;
+  --border: #2a2e35;
+  --border-strong: #3a404a;
+  --accent: #f59e0b;
+  --accent-text: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-row: rgba(245, 158, 11, 0.1);
+  --sage: #10b981;
+  --sage-text: #34d399;
+  --sage-soft: rgba(16, 185, 129, 0.16);
+  --muted: #6b7280;
+  --muted-text: #9ca3af;
+  --muted-subtle: #8b92a0;
+  --ink: #f3f4f6;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.15);
+  --weekend-bg: rgba(42, 46, 53, 0.32);
+  --backdrop: rgba(0, 0, 0, 0.58);
+  --shadow-panel: 0 16px 44px rgba(0, 0, 0, 0.55);
+  --scrollbar-thumb: #3c424d;
+  --scrollbar-track: transparent;
+  color-scheme: dark;
+}
+
+/* Keep <meta name="color-scheme"> synchronized with CSS color-scheme */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-grid-line: var(--grid-line);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-hover: var(--surface-hover);
+  --color-hairline: var(--border);
+  --color-hairline-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-sage: var(--sage);
+  --color-sage-text: var(--sage-text);
+  --color-sage-soft: var(--sage-soft);
+  --color-muted: var(--muted);
+  --color-muted-text: var(--muted-text);
+  --color-muted-subtle: var(--muted-subtle);
+  --color-ink: var(--ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Base layout */
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  accent-color: var(--accent);
+}
+
+/* Subtle 5mm (~20px at 96dpi) architectural grid-paper background */
+.grid-paper {
+  background-color: var(--canvas);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Locked desktop split-pane layout (32% / 68%) */
+@media (min-width: 768px) {
+  .mono-split-grid {
+    display: grid;
+    grid-template-columns: 32% 68%;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Subtle notebook scrollbars with legacy WebKit fallback */
+.journal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  overscroll-behavior: contain;
+}
+
+@supports not (scrollbar-color: auto) {
+  .journal-scroll {
+    scrollbar-width: auto;
+  }
+  .journal-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .journal-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .journal-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* Vertical rotated column headers for the Tracking Matrix */
+.vertical-header {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}
+
+/* Fixed matrix row geometry for pixel-aligned SVG dot plot */
+.matrix-row {
+  height: 30px;
+}
+
+/* Accessible focus outlines */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.matrix-cell-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 5;
+}
+
+/* Hide number input spinners for crisp bullet-journal cells */
+input[type="number"].no-spinners::-webkit-outer-spin-button,
+input[type="number"].no-spinners::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"].no-spinners {
+  -moz-appearance: textfield;
+}
+
+/* Native modal <dialog> scroll containment & crisp backdrop */
+dialog.mono-dialog {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-panel);
+  max-width: min(760px, calc(100dvw - 24px));
+  max-height: calc(100dvh - 32px);
+  width: 100%;
+  margin: auto;
+}
+
+dialog.mono-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.mono-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.mono-dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Slide-over right-hand Analytics Drawer using native <dialog> */
+dialog.mono-drawer {
+  padding: 0;
+  margin: 0 0 0 auto;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(760px, 100dvw);
+  max-width: 100dvw;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: var(--shadow-panel);
+  transform: translateX(100%);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    overlay 0.24s allow-discrete,
+    display 0.24s allow-discrete;
+}
+
+dialog.mono-drawer[open] {
+  display: flex;
+  flex-direction: column;
+  transform: translateX(0);
+}
+
+@starting-style {
+  dialog.mono-drawer[open] {
+    transform: translateX(100%);
+  }
+}
+
+dialog.mono-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.mono-drawer::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transition:
+    opacity 0.22s ease,
+    overlay 0.22s allow-discrete,
+    display 0.22s allow-discrete;
+}
+
+dialog.mono-drawer[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.mono-drawer[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.mono-drawer,
+  dialog.mono-drawer::backdrop {
+    transition: none;
+  }
+}
+
+/* Native popover fallback support */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+/* Forced Colors / High Contrast Mode support */
+@media (forced-colors: active) {
+  .grid-paper {
+    background-image: none;
+  }
+  .matrix-cell-focused {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Subtle selection color */
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
 }
