@@ -1,5 +1,7 @@
 # MONO // Habit & Life OS
 
+**Live App:** https://mono-habit-os.vercel.app/
+
 A clean, distraction-free **5mm grid-paper Habit & Life OS** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Recharts**, and **Supabase**.
 
 Designed to feel like an open physical bullet journal on desktop (`100vw × 100vh` locked split-pane) with a fast, tap-friendly **"Today Only"** card on mobile (`< 768px`).
