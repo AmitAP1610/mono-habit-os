@@ -6,11 +6,12 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Moon,
   Plus,
   Sun,
 } from "lucide-react";
-import type { ThemeMode } from "@/types/habit";
+import type { GuideSectionId, ThemeMode } from "@/types/habit";
 import { THEME_STORAGE_KEY } from "@/lib/storage";
 import { ExportBackupMenu } from "@/components/ExportBackupMenu";
 
@@ -18,6 +19,7 @@ interface TopBarProps {
   monthLabel: string;
   isCurrentMonth: boolean;
   theme: ThemeMode;
+  guideEnabled: boolean;
   supabaseConfigured: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
@@ -25,17 +27,21 @@ interface TopBarProps {
   onOpenTopics: () => void;
   onOpenAnalytics: () => void;
   onToggleTheme: () => void;
+  onToggleGuide: () => void;
+  onGuideSection: (id: GuideSectionId) => void;
   onExportMonthCsv: () => void;
   onExportJsonBackup: () => void;
   onRestoreJsonFile: (file: File) => void;
   onOpenSyncDialog: () => void;
-  onResetDemoData: () => void;
+  onLoadSampleDemo: () => void;
+  onClearAllBlank: () => void;
 }
 
 export function TopBar({
   monthLabel,
   isCurrentMonth,
   theme,
+  guideEnabled,
   supabaseConfigured,
   onPrevMonth,
   onNextMonth,
@@ -43,11 +49,14 @@ export function TopBar({
   onOpenTopics,
   onOpenAnalytics,
   onToggleTheme,
+  onToggleGuide,
+  onGuideSection,
   onExportMonthCsv,
   onExportJsonBackup,
   onRestoreJsonFile,
   onOpenSyncDialog,
-  onResetDemoData,
+  onLoadSampleDemo,
+  onClearAllBlank,
 }: TopBarProps) {
   // Keep <html> data-theme and <meta name="color-scheme"> in sync (incl. React StrictMode dev remount)
   useLayoutEffect(() => {
@@ -128,6 +137,8 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenTopics}
+          onMouseEnter={() => onGuideSection("topics")}
+          onFocus={() => onGuideSection("topics")}
           className="inline-flex h-8 items-center gap-1 rounded-md border border-hairline bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
@@ -138,27 +149,51 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenAnalytics}
+          onMouseEnter={() => onGuideSection("analytics")}
+          onFocus={() => onGuideSection("analytics")}
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
         >
           <BarChart3 className="h-3.5 w-3.5 text-sage-text" aria-hidden="true" />
           <span className="hidden sm:inline">Analytics</span>
         </button>
 
-        <ExportBackupMenu
-          monthLabel={monthLabel}
-          supabaseConfigured={supabaseConfigured}
-          onExportMonthCsv={onExportMonthCsv}
-          onExportJsonBackup={onExportJsonBackup}
-          onRestoreJsonFile={onRestoreJsonFile}
-          onOpenSyncDialog={onOpenSyncDialog}
-          onResetDemoData={onResetDemoData}
-        />
+        <div
+          onMouseEnter={() => onGuideSection("backup")}
+          onFocus={() => onGuideSection("backup")}
+        >
+          <ExportBackupMenu
+            monthLabel={monthLabel}
+            supabaseConfigured={supabaseConfigured}
+            onExportMonthCsv={onExportMonthCsv}
+            onExportJsonBackup={onExportJsonBackup}
+            onRestoreJsonFile={onRestoreJsonFile}
+            onOpenSyncDialog={onOpenSyncDialog}
+            onLoadSampleDemo={onLoadSampleDemo}
+            onClearAllBlank={onClearAllBlank}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleGuide}
+          aria-pressed={guideEnabled}
+          aria-label={guideEnabled ? "Hide section guide" : "Show section guide"}
+          title="Toggle live section guide bar"
+          className={`inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer ${
+            guideEnabled
+              ? "border-accent/50 bg-accent-soft text-accent-text"
+              : "border-hairline bg-surface text-muted-text hover:bg-surface-hover hover:text-ink"
+          }`}
+        >
+          <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden xl:inline">Guide</span>
+        </button>
 
         <button
           type="button"
           onClick={onToggleTheme}
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          title={theme === "dark" ? "Crisp Linen (Light)" : "Graphite & Amber (Dark)"}
+          title={theme === "dark" ? "Crisp Linen (Light)" : "Midnight Slate (Dark)"}
           className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface text-ink transition-colors hover:bg-surface-hover cursor-pointer"
         >
           {theme === "dark" ? (

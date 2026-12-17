@@ -8,9 +8,30 @@ import type {
 } from "@/types/habit";
 import { makeEntryKey, pad2 } from "@/lib/date";
 
-export const SEED_VERSION = 1;
+export const SEED_VERSION = 2;
 
-const SEED_TOPICS: Topic[] = [
+/**
+ * Default tracker state: completely blank so users manually add
+ * any number of columns (topics) and custom rows.
+ */
+export function createEmptyStoreData(): HabitStoreData {
+  return {
+    version: SEED_VERSION,
+    topics: [],
+    customRows: [],
+    dailyLogs: {},
+    topicEntries: {},
+    monthNotes: {},
+    settings: {
+      target_weight_kg: 70.0,
+      show_weight_column: true,
+    },
+    lastSyncedAt: null,
+    syncSource: "local",
+  };
+}
+
+const SAMPLE_TOPICS: Topic[] = [
   {
     id: "10000000-0000-4000-8000-000000000001",
     user_id: null,
@@ -19,7 +40,7 @@ const SEED_TOPICS: Topic[] = [
     type: "binary",
     target_value: 1,
     unit: "",
-    color: "#D97706",
+    color: "#0284C7",
     sort_order: 0,
     active_from: "2026-11-01",
     archived_at: null,
@@ -32,7 +53,7 @@ const SEED_TOPICS: Topic[] = [
     type: "binary",
     target_value: 1,
     unit: "",
-    color: "#D97706",
+    color: "#0284C7",
     sort_order: 1,
     active_from: "2026-11-01",
     archived_at: null,
@@ -45,7 +66,7 @@ const SEED_TOPICS: Topic[] = [
     type: "binary",
     target_value: 1,
     unit: "",
-    color: "#D97706",
+    color: "#0284C7",
     sort_order: 2,
     active_from: "2026-11-01",
     archived_at: null,
@@ -58,7 +79,7 @@ const SEED_TOPICS: Topic[] = [
     type: "binary",
     target_value: 1,
     unit: "",
-    color: "#D97706",
+    color: "#0284C7",
     sort_order: 3,
     active_from: "2026-11-01",
     archived_at: null,
@@ -71,7 +92,7 @@ const SEED_TOPICS: Topic[] = [
     type: "binary",
     target_value: 1,
     unit: "",
-    color: "#D97706",
+    color: "#0284C7",
     sort_order: 4,
     active_from: "2026-11-01",
     archived_at: null,
@@ -128,7 +149,6 @@ const SEED_TOPICS: Topic[] = [
     active_from: "2026-11-01",
     archived_at: null,
   },
-  // Archived at end of November 2026 so multi-month switching showcases historical preservation
   {
     id: "10000000-0000-4000-8000-000000000010",
     user_id: null,
@@ -219,18 +239,17 @@ const DEC_SCORES: number[] = [
   2, 3, 4, 5, 4, 4, 5,
 ];
 
-// Deterministic status sequences per topic ('x' = done, '-' = grace/skipped, '.' = empty)
 const NOV_BINARY: Record<string, string> = {
-  "10000000-0000-4000-8000-000000000001": "xxxx.xxxxxxxxx-xxxxxxxxxx-xxxx", // Morning Walk
-  "10000000-0000-4000-8000-000000000002": "x-xx-x-x-xx-x-x-xx-x-x-xx-x-x-", // Strength (split w/ grace days)
-  "10000000-0000-4000-8000-000000000003": "xxx.xxx.xx.xxx.xxx.xx.xxx.xxxx", // No Late Screens
-  "10000000-0000-4000-8000-000000000004": "xxxx-xxxx.xxxx.xxxx-xxxx.xxxxx", // Meditation
-  "10000000-0000-4000-8000-000000000005": "xxxxxxxxxx.xxxxxxxxxxxxxx-xxxx", // Journal
-  "10000000-0000-4000-8000-000000000010": "xxx..xx.x-x..x.xxx..x-x..x.xx.", // Cold Shower (archived Nov 30)
+  "10000000-0000-4000-8000-000000000001": "xxxx.xxxxxxxxx-xxxxxxxxxx-xxxx",
+  "10000000-0000-4000-8000-000000000002": "x-xx-x-x-xx-x-x-xx-x-x-xx-x-x-",
+  "10000000-0000-4000-8000-000000000003": "xxx.xxx.xx.xxx.xxx.xx.xxx.xxxx",
+  "10000000-0000-4000-8000-000000000004": "xxxx-xxxx.xxxx.xxxx-xxxx.xxxxx",
+  "10000000-0000-4000-8000-000000000005": "xxxxxxxxxx.xxxxxxxxxxxxxx-xxxx",
+  "10000000-0000-4000-8000-000000000010": "xxx..xx.x-x..x.xxx..x-x..x.xx.",
 };
 
 const DEC_BINARY: Record<string, string> = {
-  "10000000-0000-4000-8000-000000000001": "xxxxx-xxxx.xxxxxx", // 17 days
+  "10000000-0000-4000-8000-000000000001": "xxxxx-xxxx.xxxxxx",
   "10000000-0000-4000-8000-000000000002": "x-x-x-x-x-x-x-x-x",
   "10000000-0000-4000-8000-000000000003": "xxxx.xxxxx.x.xxxx",
   "10000000-0000-4000-8000-000000000004": "xxxxxxxxxx-xxxxxx",
@@ -291,7 +310,11 @@ function buildEntryId(prefix: string, topicIdx: number, day: number): string {
   return `${prefix}000000-0000-4000-8${pad2(topicIdx)}0-0000000000${pad2(day)}`;
 }
 
-export function createSeedData(): HabitStoreData {
+/**
+ * Opt-in sample dataset (Nov & Dec 2026) loaded only if the user explicitly clicks
+ * "Load Sample Demo Data" in Export / Backup.
+ */
+export function createSampleDemoData(): HabitStoreData {
   const dailyLogs: Record<string, DailyLog> = {};
   const topicEntries: Record<string, TopicEntry> = {};
 
@@ -320,7 +343,6 @@ export function createSeedData(): HabitStoreData {
         weight_kg: weights[i] ?? null,
       };
 
-      // Binary entries
       Object.entries(binaryMap).forEach(([topicId, pattern], tIdx) => {
         const ch = pattern[i] ?? ".";
         const status = statusFromChar(ch);
@@ -336,8 +358,7 @@ export function createSeedData(): HabitStoreData {
         }
       });
 
-      // Numeric entries
-      const numericSeeds: { id: string; vals: number[]; target: number; tIdx: number }[] = [
+      const numericSeeds = [
         { id: "10000000-0000-4000-8000-000000000006", vals: hydration, target: 2.5, tIdx: 6 },
         { id: "10000000-0000-4000-8000-000000000007", vals: reading, target: 30, tIdx: 7 },
         { id: "10000000-0000-4000-8000-000000000008", vals: deepWork, target: 4, tIdx: 8 },
@@ -356,7 +377,6 @@ export function createSeedData(): HabitStoreData {
         }
       }
 
-      // Rating scale (0-5)
       const energyVal = energy[i];
       if (energyVal !== undefined) {
         const energyId = "10000000-0000-4000-8000-000000000009";
@@ -372,33 +392,8 @@ export function createSeedData(): HabitStoreData {
     }
   };
 
-  pushMonth(
-    "2026-11",
-    30,
-    "20",
-    NOV_MOMENTS,
-    NOV_WEIGHTS,
-    NOV_SCORES,
-    NOV_BINARY,
-    NOV_HYDRATION,
-    NOV_READING,
-    NOV_DEEP_WORK,
-    NOV_ENERGY,
-  );
-
-  pushMonth(
-    "2026-12",
-    17,
-    "30",
-    DEC_MOMENTS,
-    DEC_WEIGHTS,
-    DEC_SCORES,
-    DEC_BINARY,
-    DEC_HYDRATION,
-    DEC_READING,
-    DEC_DEEP_WORK,
-    DEC_ENERGY,
-  );
+  pushMonth("2026-11", 30, "20", NOV_MOMENTS, NOV_WEIGHTS, NOV_SCORES, NOV_BINARY, NOV_HYDRATION, NOV_READING, NOV_DEEP_WORK, NOV_ENERGY);
+  pushMonth("2026-12", 17, "30", DEC_MOMENTS, DEC_WEIGHTS, DEC_SCORES, DEC_BINARY, DEC_HYDRATION, DEC_READING, DEC_DEEP_WORK, DEC_ENERGY);
 
   const monthNotes: Record<string, MonthNote> = {
     "2026-11": {
@@ -423,12 +418,14 @@ export function createSeedData(): HabitStoreData {
 
   return {
     version: SEED_VERSION,
-    topics: SEED_TOPICS,
+    topics: SAMPLE_TOPICS,
+    customRows: [],
     dailyLogs,
     topicEntries,
     monthNotes,
     settings: {
       target_weight_kg: 72.0,
+      show_weight_column: true,
     },
     lastSyncedAt: null,
     syncSource: "local",

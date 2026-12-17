@@ -18,10 +18,19 @@ export interface Topic {
   archived_at: string | null;
 }
 
+export interface CustomRow {
+  id: string;
+  /** Month key (YYYY-MM) where this extra row lives */
+  month_key: string;
+  /** Display label (e.g. "Row 32", "Evening Check-in", "Project Sprint") */
+  label: string;
+  sort_order: number;
+}
+
 export interface DailyLog {
   id: string;
   user_id: string | null;
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD or custom row key `custom:${rowId}` */
   log_date: string;
   moment_text: string;
   /** 0–5 or null when unlogged */
@@ -33,7 +42,7 @@ export interface TopicEntry {
   id: string;
   user_id: string | null;
   topic_id: string;
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD or custom row key `custom:${rowId}` */
   log_date: string;
   status: EntryStatus;
   numeric_value: number | null;
@@ -52,12 +61,15 @@ export interface MonthNote {
 
 export interface AppSettings {
   target_weight_kg: number;
+  show_weight_column: boolean;
 }
 
 export interface HabitStoreData {
   version: number;
   topics: Topic[];
-  /** Keyed by log_date (YYYY-MM-DD) */
+  /** Optional user-added extra rows beyond Days 1–31 */
+  customRows: CustomRow[];
+  /** Keyed by log_date (YYYY-MM-DD or `custom:${rowId}`) */
   dailyLogs: Record<string, DailyLog>;
   /** Keyed by `${topic_id}::${log_date}` */
   topicEntries: Record<string, TopicEntry>;
@@ -69,12 +81,11 @@ export interface HabitStoreData {
 }
 
 export interface MatrixCellCoord {
-  /** 0-based day index within the current month */
+  /** 0-based row index across days + custom rows for the current month */
   row: number;
   /**
-   * 0 = Weight (kg)
-   * 1..activeTopics.length = Topic columns
-   * activeTopics.length + 1 = Daily Score (0–5)
+   * If showWeightColumn: 0 = Weight, 1..N = Topics, N+1 = Daily Score (0–5)
+   * Otherwise: 0..N-1 = Topics, N = Daily Score (0–5)
    */
   col: number;
 }
@@ -89,3 +100,19 @@ export interface ParsedCsvTopicRow {
   error: string | null;
   isDuplicate: boolean;
 }
+
+export type GuideSectionId =
+  | "overview"
+  | "moments"
+  | "reflection"
+  | "staging"
+  | "matrix"
+  | "weight"
+  | "columns"
+  | "dotplot"
+  | "custom_rows"
+  | "topics"
+  | "analytics"
+  | "backup"
+  | "status"
+  | "mobile";

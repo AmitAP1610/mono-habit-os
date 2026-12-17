@@ -4,9 +4,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   Cloud,
   Download,
+  Eraser,
   FileSpreadsheet,
   FileJson,
-  RotateCcw,
+  Sparkles,
   Upload,
 } from "lucide-react";
 
@@ -17,7 +18,8 @@ interface ExportBackupMenuProps {
   onExportJsonBackup: () => void;
   onRestoreJsonFile: (file: File) => void;
   onOpenSyncDialog: () => void;
-  onResetDemoData: () => void;
+  onLoadSampleDemo: () => void;
+  onClearAllBlank: () => void;
 }
 
 export function ExportBackupMenu({
@@ -27,10 +29,11 @@ export function ExportBackupMenu({
   onExportJsonBackup,
   onRestoreJsonFile,
   onOpenSyncDialog,
-  onResetDemoData,
+  onLoadSampleDemo,
+  onClearAllBlank,
 }: ExportBackupMenuProps) {
   const [open, setOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<"clear" | "demo" | null>(null);
   const menuId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -42,13 +45,13 @@ export function ExportBackupMenu({
     const handlePointerDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
-        setConfirmReset(false);
+        setConfirmMode(null);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
-        setConfirmReset(false);
+        setConfirmMode(null);
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -65,7 +68,7 @@ export function ExportBackupMenu({
         type="button"
         onClick={() => {
           setOpen((v) => !v);
-          setConfirmReset(false);
+          setConfirmMode(null);
         }}
         aria-expanded={open}
         aria-controls={menuId}
@@ -172,25 +175,42 @@ export function ExportBackupMenu({
 
           <div className="my-1.5 h-px bg-hairline" />
 
-          {!confirmReset ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => setConfirmReset(true)}
-              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs text-muted-text transition-colors hover:bg-danger-soft hover:text-danger cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Reset to Seeded Demo Data</span>
-            </button>
+          {!confirmMode ? (
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setConfirmMode("demo")}
+                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs text-muted-text transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent-text" aria-hidden="true" />
+                <div>
+                  <div className="font-medium text-ink">Load Sample Demo Data</div>
+                  <div className="text-[11px] text-muted-subtle">Preview Nov &amp; Dec 2026</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setConfirmMode("clear")}
+                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs text-muted-text transition-colors hover:bg-danger-soft hover:text-danger cursor-pointer"
+              >
+                <Eraser className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Clear All / Blank Tracker</span>
+              </button>
+            </div>
           ) : (
             <div className="rounded-md border border-danger/30 bg-danger-soft p-2">
               <p className="mb-1.5 text-[11px] text-ink">
-                Replace local data with Nov &amp; Dec 2026 demo logs?
+                {confirmMode === "demo"
+                  ? "Replace current tracker with sample Nov & Dec 2026 data?"
+                  : "Erase all columns, rows, logs, and notes back to blank?"}
               </p>
               <div className="flex items-center justify-end gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(false)}
+                  onClick={() => setConfirmMode(null)}
                   className="rounded border border-hairline bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-hover cursor-pointer"
                 >
                   Cancel
@@ -198,13 +218,16 @@ export function ExportBackupMenu({
                 <button
                   type="button"
                   onClick={() => {
-                    onResetDemoData();
-                    setConfirmReset(false);
+                    if (confirmMode === "demo") onLoadSampleDemo();
+                    else onClearAllBlank();
+                    setConfirmMode(null);
                     setOpen(false);
                   }}
-                  className="rounded bg-danger px-2 py-1 text-[11px] font-medium text-white hover:opacity-90 cursor-pointer"
+                  className={`rounded px-2 py-1 text-[11px] font-medium text-white hover:opacity-90 cursor-pointer ${
+                    confirmMode === "demo" ? "bg-accent" : "bg-danger"
+                  }`}
                 >
-                  Reset
+                  {confirmMode === "demo" ? "Load Demo" : "Clear Blank"}
                 </button>
               </div>
             </div>

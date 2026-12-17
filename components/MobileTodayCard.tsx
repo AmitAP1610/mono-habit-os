@@ -191,6 +191,12 @@ export function MobileTodayCard({
               Daily Habits ({activeTodayTopics.length})
             </div>
 
+            {activeTodayTopics.length === 0 && (
+              <div className="rounded-lg border border-dashed border-hairline-strong bg-canvas/60 p-4 text-center text-xs text-muted-text">
+                Blank tracker — tap <strong className="font-mono text-accent-text">+ Topics</strong> in the top bar to add your own habits or metrics.
+              </div>
+            )}
+
             {activeTodayTopics.map((topic) => {
               const entry = topicEntries[makeEntryKey(topic.id, selectedIso)];
               const status = entry?.status ?? "empty";

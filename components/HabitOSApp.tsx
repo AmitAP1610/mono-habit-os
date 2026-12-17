@@ -9,16 +9,20 @@ import {
   useState,
 } from "react";
 import type {
+  CustomRow,
   DailyLog,
+  GuideSectionId,
   HabitStoreData,
   MatrixCellCoord,
   MonthNote,
   ParsedCsvTopicRow,
   ThemeMode,
   Topic,
+  TopicType,
 } from "@/types/habit";
 import {
   getCurrentMonthKey,
+  getFirstDayOfMonth,
   getMonthDays,
   getMonthLabel,
   getTodayIso,
@@ -27,8 +31,9 @@ import {
 } from "@/lib/date";
 import { computeMonthAnalytics } from "@/lib/analytics";
 import { buildMonthCsvExport, triggerFileDownload } from "@/lib/csv";
-import { createSeedData } from "@/lib/seed";
+import { createEmptyStoreData, createSampleDemoData } from "@/lib/seed";
 import {
+  GUIDE_STORAGE_KEY,
   loadStoreFromLocalStorage,
   makeUuid,
   saveStoreToLocalStorage,
@@ -42,6 +47,7 @@ import {
   pushStoreToSupabase,
 } from "@/lib/supabase";
 import { TopBar } from "@/components/TopBar";
+import { SectionGuideBar } from "@/components/SectionGuideBar";
 import { LeftJournalPane } from "@/components/LeftJournalPane";
 import { TrackingMatrix } from "@/components/TrackingMatrix";
 import { BottomStatusStrip } from "@/components/BottomStatusStrip";
@@ -77,12 +83,14 @@ function createEmptyDailyLog(iso: string): DailyLog {
 }
 
 export function HabitOSApp() {
-  // Deterministic initial state for SSR/prerender (Next.js 16 cacheComponents safe)
-  const [data, setData] = useState<HabitStoreData>(() => createSeedData());
+  // Default state is completely blank (Next.js 16 cacheComponents safe)
+  const [data, setData] = useState<HabitStoreData>(() => createEmptyStoreData());
   const [monthKey, setMonthKey] = useState<string>(DEFAULT_MONTH);
   const [todayIso, setTodayIso] = useState<string>(DEFAULT_TODAY);
   const [mobileDateIso, setMobileDateIso] = useState<string>(DEFAULT_TODAY);
   const [theme, setTheme] = useState<ThemeMode>("light");
+  const [guideEnabled, setGuideEnabled] = useState<boolean>(true);
+  const [activeGuideSection, setActiveGuideSection] = useState<GuideSectionId>("overview");
   const [hydrated, setHydrated] = useState(false);
 
   const [focusedCell, setFocusedCell] = useState<MatrixCellCoord | null>(null);
@@ -102,15 +110,18 @@ export function HabitOSApp() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Hydrate persisted state, local date, and saved theme after mount
+  // Hydrate persisted state, local date, theme, and guide preference after mount
   useEffect(() => {
     const localData = loadStoreFromLocalStorage();
     const realToday = getTodayIso();
     const realMonth = getCurrentMonthKey();
     let initialTheme: ThemeMode = "light";
+    let initialGuide = true;
     try {
       const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme === "dark" || savedTheme === "light") initialTheme = savedTheme;
+      const savedGuide = window.localStorage.getItem(GUIDE_STORAGE_KEY);
+      if (savedGuide === "false") initialGuide = false;
     } catch {
       // ignore storage restrictions
     }
@@ -122,6 +133,7 @@ export function HabitOSApp() {
       setMonthKey(realMonth);
       setActiveRowIso(realToday);
       setTheme(initialTheme);
+      setGuideEnabled(initialGuide);
       setHydrated(true);
     });
   }, []);
@@ -144,15 +156,29 @@ export function HabitOSApp() {
   }, []);
 
   const days = useMemo(() => getMonthDays(monthKey), [monthKey]);
+  const monthCustomRows = useMemo(
+    () =>
+      (data.customRows ?? [])
+        .filter((r) => r.month_key === monthKey)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [data.customRows, monthKey],
+  );
+  const allRowKeys = useMemo(
+    () => [...days.map((d) => d.iso), ...monthCustomRows.map((cr) => `custom:${cr.id}`)],
+    [days, monthCustomRows],
+  );
+
   const monthLabel = useMemo(() => getMonthLabel(monthKey), [monthKey]);
   const isCurrentMonth = monthKey === todayIso.slice(0, 7);
+  const showWeightColumn = data.settings.show_weight_column ?? true;
+  const weightOffset = showWeightColumn ? 1 : 0;
 
   const analytics = useMemo(
     () => computeMonthAnalytics(data, monthKey, todayIso, "mtd"),
     [data, monthKey, todayIso],
   );
   const activeTopics = analytics.activeTopics;
-  const scoreColIdx = activeTopics.length + 1;
+  const scoreColIdx = weightOffset + activeTopics.length;
 
   const currentMonthNote: MonthNote = useMemo(
     () =>
@@ -168,7 +194,6 @@ export function HabitOSApp() {
     [data.monthNotes, monthKey],
   );
 
-  // Helper to stamp lastSyncedAt when local edits occur
   const mutateData = useCallback((updater: (prev: HabitStoreData) => HabitStoreData) => {
     const nowIso = new Date().toISOString();
     setData((prev) => ({
@@ -177,7 +202,6 @@ export function HabitOSApp() {
     }));
   }, []);
 
-  // Mutations
   const handleSaveMoment = useCallback(
     (iso: string, text: string) => {
       mutateData((prev) => {
@@ -355,9 +379,49 @@ export function HabitOSApp() {
         };
         return { ...prev, topics: [...prev.topics, newTopic] };
       });
-      showToast(`Added "${input.name}".`);
+      showToast(`Added column "${input.name}".`);
     },
     [mutateData, showToast],
+  );
+
+  const handleAddQuickColumns = useCallback(
+    (params: {
+      baseName: string;
+      count: number;
+      category: string;
+      type: TopicType;
+      target: number;
+      unit: string;
+    }) => {
+      const safeCount = Math.min(30, Math.max(1, params.count));
+      const activeFrom = getFirstDayOfMonth(monthKey);
+      mutateData((prev) => {
+        let nextOrder = prev.topics.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1;
+        const created: Topic[] = [];
+        for (let i = 1; i <= safeCount; i++) {
+          created.push({
+            id: makeUuid(),
+            user_id: null,
+            name: safeCount === 1 ? params.baseName : `${params.baseName} ${i}`,
+            category: params.category,
+            type: params.type,
+            target_value: params.target,
+            unit: params.unit,
+            color: params.type === "binary" ? "#0284C7" : "#059669",
+            sort_order: nextOrder++,
+            active_from: activeFrom,
+            archived_at: null,
+          });
+        }
+        return { ...prev, topics: [...prev.topics, ...created] };
+      });
+      showToast(
+        safeCount === 1
+          ? `Added column "${params.baseName}".`
+          : `Added ${safeCount} columns starting with "${params.baseName} 1".`,
+      );
+    },
+    [monthKey, mutateData, showToast],
   );
 
   const handleUpdateTopic = useCallback(
@@ -366,7 +430,7 @@ export function HabitOSApp() {
         ...prev,
         topics: prev.topics.map((t) => (t.id === id ? { ...t, ...patch } : t)),
       }));
-      showToast("Topic updated.");
+      showToast("Column updated.");
     },
     [mutateData, showToast],
   );
@@ -405,7 +469,7 @@ export function HabitOSApp() {
           t.id === id ? { ...t, archived_at: archivedAt } : t,
         ),
       }));
-      showToast(`Topic archived (${archivedAt}). Past months stay intact.`);
+      showToast(`Column archived (${archivedAt}). Past months stay intact.`);
     },
     [mutateData, showToast],
   );
@@ -418,7 +482,26 @@ export function HabitOSApp() {
           t.id === id ? { ...t, archived_at: null } : t,
         ),
       }));
-      showToast("Topic restored.");
+      showToast("Column restored.");
+    },
+    [mutateData, showToast],
+  );
+
+  const handleDeleteTopic = useCallback(
+    (id: string) => {
+      mutateData((prev) => {
+        const nextEntries: typeof prev.topicEntries = {};
+        for (const [k, v] of Object.entries(prev.topicEntries)) {
+          if (v.topic_id !== id) nextEntries[k] = v;
+        }
+        return {
+          ...prev,
+          topics: prev.topics.filter((t) => t.id !== id),
+          topicEntries: nextEntries,
+        };
+      });
+      setFocusedCell(null);
+      showToast("Column deleted permanently.");
     },
     [mutateData, showToast],
   );
@@ -436,18 +519,96 @@ export function HabitOSApp() {
           type: row.type,
           target_value: row.target,
           unit: row.unit,
-          color: row.type === "binary" ? "#D97706" : "#059669",
+          color: row.type === "binary" ? "#0284C7" : "#059669",
           sort_order: nextOrder++,
           active_from: activeFrom,
           archived_at: null,
         }));
         return { ...prev, topics: [...prev.topics, ...created] };
       });
-      showToast(`Imported ${rows.length} topic${rows.length === 1 ? "" : "s"} from CSV.`);
+      showToast(`Imported ${rows.length} column${rows.length === 1 ? "" : "s"} from CSV.`);
       return rows.length;
     },
     [mutateData, showToast],
   );
+
+  // Custom Rows (+ N Rows)
+  const handleAddCustomRows = useCallback(
+    (count: number, labelPrefix?: string) => {
+      const safeCount = Math.min(50, Math.max(1, count));
+      mutateData((prev) => {
+        const existingForMonth = (prev.customRows ?? []).filter(
+          (r) => r.month_key === monthKey,
+        );
+        let nextOrder =
+          existingForMonth.reduce((m, r) => Math.max(m, r.sort_order), -1) + 1;
+        const startNum = existingForMonth.length + 1;
+        const added: CustomRow[] = [];
+        for (let i = 0; i < safeCount; i++) {
+          const idxNum = startNum + i;
+          added.push({
+            id: makeUuid(),
+            month_key: monthKey,
+            label: labelPrefix
+              ? safeCount === 1
+                ? labelPrefix
+                : `${labelPrefix} ${i + 1}`
+              : `Row ${idxNum}`,
+            sort_order: nextOrder++,
+          });
+        }
+        return { ...prev, customRows: [...(prev.customRows ?? []), ...added] };
+      });
+      showToast(`Added ${safeCount} custom row${safeCount === 1 ? "" : "s"}.`);
+    },
+    [monthKey, mutateData, showToast],
+  );
+
+  const handleRenameCustomRow = useCallback(
+    (id: string, label: string) => {
+      mutateData((prev) => ({
+        ...prev,
+        customRows: (prev.customRows ?? []).map((r) =>
+          r.id === id ? { ...r, label } : r,
+        ),
+      }));
+    },
+    [mutateData],
+  );
+
+  const handleDeleteCustomRow = useCallback(
+    (id: string) => {
+      const rowKey = `custom:${id}`;
+      mutateData((prev) => {
+        const nextLogs = { ...prev.dailyLogs };
+        delete nextLogs[rowKey];
+        const nextEntries: typeof prev.topicEntries = {};
+        for (const [k, v] of Object.entries(prev.topicEntries)) {
+          if (v.log_date !== rowKey) nextEntries[k] = v;
+        }
+        return {
+          ...prev,
+          customRows: (prev.customRows ?? []).filter((r) => r.id !== id),
+          dailyLogs: nextLogs,
+          topicEntries: nextEntries,
+        };
+      });
+      setFocusedCell(null);
+      showToast("Custom row deleted.");
+    },
+    [mutateData, showToast],
+  );
+
+  const handleToggleWeightColumn = useCallback(() => {
+    mutateData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        show_weight_column: !(prev.settings.show_weight_column ?? true),
+      },
+    }));
+    setFocusedCell(null);
+  }, [mutateData]);
 
   const handleUpdateTargetWeight = useCallback(
     (targetKg: number) => {
@@ -474,6 +635,18 @@ export function HabitOSApp() {
     });
   }, []);
 
+  const handleToggleGuide = useCallback(() => {
+    setGuideEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(GUIDE_STORAGE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const handleJumpToday = useCallback(() => {
     const targetMonth = todayIso.slice(0, 7);
     const targetDayNum = Number.parseInt(todayIso.slice(8, 10), 10);
@@ -481,9 +654,12 @@ export function HabitOSApp() {
     setMobileDateIso(todayIso);
     setActiveRowIso(todayIso);
     setEditingCell(null);
-    setFocusedCell({ row: Math.max(0, targetDayNum - 1), col: 1 });
+    setFocusedCell({
+      row: Math.max(0, targetDayNum - 1),
+      col: activeTopics.length > 0 ? weightOffset : 0,
+    });
     setJumpNonce((n) => n + 1);
-  }, [todayIso]);
+  }, [todayIso, activeTopics.length, weightOffset]);
 
   const handlePrevMonth = useCallback(() => {
     setMonthKey((m) => shiftMonthKey(m, -1));
@@ -512,7 +688,6 @@ export function HabitOSApp() {
           target.isContentEditable);
       if (isTyping) return;
 
-      // Ignore Space/Enter if user focused a toolbar button outside the matrix
       const insideMatrixCell = Boolean(target?.closest("[data-matrix-cell], [aria-pressed]"));
       const onOtherButton = target?.tagName === "BUTTON" && !insideMatrixCell;
 
@@ -530,17 +705,17 @@ export function HabitOSApp() {
         key === "ArrowLeft" ||
         key === "ArrowRight"
       ) {
-        if (days.length === 0) return;
+        if (allRowKeys.length === 0) return;
         e.preventDefault();
         setEditingCell(null);
         setFocusedCell((prev) => {
-          const maxRow = days.length - 1;
+          const maxRow = allRowKeys.length - 1;
           const maxCol = scoreColIdx;
           if (!prev) {
-            const todayIdx = days.findIndex((d) => d.iso === todayIso);
+            const todayIdx = allRowKeys.indexOf(todayIso);
             return {
               row: todayIdx >= 0 ? todayIdx : 0,
-              col: activeTopics.length > 0 ? 1 : 0,
+              col: activeTopics.length > 0 ? weightOffset : 0,
             };
           }
           let r = prev.row;
@@ -549,33 +724,33 @@ export function HabitOSApp() {
           else if (key === "ArrowDown") r = Math.min(maxRow, r + 1);
           else if (key === "ArrowLeft") c = Math.max(0, c - 1);
           else if (key === "ArrowRight") c = Math.min(maxCol, c + 1);
-          const day = days[r];
-          if (day) setActiveRowIso(day.iso);
+          const rowKey = allRowKeys[r];
+          if (rowKey) setActiveRowIso(rowKey);
           return { row: r, col: c };
         });
         return;
       }
 
       if ((key === " " || key === "Enter") && !onOtherButton && focusedCell) {
-        const day = days[focusedCell.row];
-        if (!day) return;
+        const rowKey = allRowKeys[focusedCell.row];
+        if (!rowKey) return;
         e.preventDefault();
 
-        if (focusedCell.col === 0) {
+        if (showWeightColumn && focusedCell.col === 0) {
           setEditingCell(focusedCell);
           return;
         }
         if (focusedCell.col === scoreColIdx) {
-          const curr = data.dailyLogs[day.iso]?.daily_score ?? null;
+          const curr = data.dailyLogs[rowKey]?.daily_score ?? null;
           const next =
             curr === null ? 1 : curr >= 1 && curr < 5 ? curr + 1 : curr === 5 ? 0 : null;
-          handleSetDailyScore(day.iso, next);
+          handleSetDailyScore(rowKey, next);
           return;
         }
-        const topic = activeTopics[focusedCell.col - 1];
+        const topic = activeTopics[focusedCell.col - weightOffset];
         if (!topic) return;
         if (topic.type === "binary") {
-          handleCycleBinary(topic.id, day.iso);
+          handleCycleBinary(topic.id, rowKey);
         } else {
           setEditingCell(focusedCell);
         }
@@ -583,28 +758,28 @@ export function HabitOSApp() {
       }
 
       if ((key === "s" || key === "S") && !onOtherButton && focusedCell) {
-        const topic = activeTopics[focusedCell.col - 1];
-        const day = days[focusedCell.row];
-        if (topic && day) {
+        const topic = activeTopics[focusedCell.col - weightOffset];
+        const rowKey = allRowKeys[focusedCell.row];
+        if (topic && rowKey) {
           e.preventDefault();
-          handleToggleGrace(topic.id, day.iso);
+          handleToggleGrace(topic.id, rowKey);
         }
         return;
       }
 
       if (/^[0-5]$/.test(key) && !onOtherButton && focusedCell) {
-        const day = days[focusedCell.row];
-        if (!day) return;
+        const rowKey = allRowKeys[focusedCell.row];
+        if (!rowKey) return;
         const digit = Number.parseInt(key, 10);
         if (focusedCell.col === scoreColIdx) {
           e.preventDefault();
-          handleSetDailyScore(day.iso, digit);
+          handleSetDailyScore(rowKey, digit);
           return;
         }
-        const topic = activeTopics[focusedCell.col - 1];
+        const topic = activeTopics[focusedCell.col - weightOffset];
         if (topic && topic.type === "score") {
           e.preventDefault();
-          handleSetNumeric(topic.id, day.iso, digit);
+          handleSetNumeric(topic.id, rowKey, digit);
         }
       }
     };
@@ -615,9 +790,11 @@ export function HabitOSApp() {
     topicModalOpen,
     analyticsOpen,
     syncDialogOpen,
-    days,
+    allRowKeys,
     todayIso,
     activeTopics,
+    showWeightColumn,
+    weightOffset,
     scoreColIdx,
     focusedCell,
     data.dailyLogs,
@@ -658,7 +835,7 @@ export function HabitOSApp() {
           }
           setData({ ...res.data, lastSyncedAt: new Date().toISOString() });
           showToast(
-            `Restored ${res.data.topics.length} topics and ${Object.keys(res.data.dailyLogs).length} day logs.`,
+            `Restored ${res.data.topics.length} columns and ${Object.keys(res.data.dailyLogs).length} logs.`,
           );
         } catch {
           showToast("Could not parse JSON backup file.", "error");
@@ -669,14 +846,23 @@ export function HabitOSApp() {
     [showToast],
   );
 
-  const handleResetDemoData = useCallback(() => {
-    const seeded = createSeedData();
+  const handleLoadSampleDemo = useCallback(() => {
+    const seeded = createSampleDemoData();
     seeded.lastSyncedAt = new Date().toISOString();
     setData(seeded);
     setMonthKey(DEFAULT_MONTH);
     setFocusedCell(null);
     setEditingCell(null);
-    showToast("Reset to November & December 2026 seeded data.");
+    showToast("Loaded sample Nov & Dec 2026 demo data.");
+  }, [showToast]);
+
+  const handleClearAllBlank = useCallback(() => {
+    const blank = createEmptyStoreData();
+    blank.lastSyncedAt = new Date().toISOString();
+    setData(blank);
+    setFocusedCell(null);
+    setEditingCell(null);
+    showToast("Cleared everything — blank tracker ready.");
   }, [showToast]);
 
   const handlePushSupabase = useCallback(async () => {
@@ -713,25 +899,44 @@ export function HabitOSApp() {
         monthLabel={monthLabel}
         isCurrentMonth={isCurrentMonth}
         theme={theme}
+        guideEnabled={guideEnabled}
         supabaseConfigured={isSupabaseConfigured}
         onPrevMonth={handlePrevMonth}
         onNextMonth={handleNextMonth}
         onJumpToday={handleJumpToday}
-        onOpenTopics={() => setTopicModalOpen(true)}
-        onOpenAnalytics={() => setAnalyticsOpen(true)}
+        onOpenTopics={() => {
+          setActiveGuideSection("topics");
+          setTopicModalOpen(true);
+        }}
+        onOpenAnalytics={() => {
+          setActiveGuideSection("analytics");
+          setAnalyticsOpen(true);
+        }}
         onToggleTheme={handleToggleTheme}
+        onToggleGuide={handleToggleGuide}
+        onGuideSection={setActiveGuideSection}
         onExportMonthCsv={handleExportMonthCsv}
         onExportJsonBackup={handleExportJsonBackup}
         onRestoreJsonFile={handleRestoreJsonFile}
         onOpenSyncDialog={() => setSyncDialogOpen(true)}
-        onResetDemoData={handleResetDemoData}
+        onLoadSampleDemo={handleLoadSampleDemo}
+        onClearAllBlank={handleClearAllBlank}
       />
+
+      {/* Live Contextual Section Guide Bar */}
+      {guideEnabled && (
+        <SectionGuideBar
+          sectionId={activeGuideSection}
+          onDismiss={handleToggleGuide}
+        />
+      )}
 
       {/* Desktop Split-Pane (Locked 32% / 68%, independent internal scroll) */}
       <main className="mono-split-grid hidden min-h-0 flex-1 overflow-hidden md:grid">
         <LeftJournalPane
           monthKey={monthKey}
           days={days}
+          customRows={monthCustomRows}
           todayIso={todayIso}
           activeRowIso={activeRowIso}
           jumpNonce={jumpNonce}
@@ -740,10 +945,13 @@ export function HabitOSApp() {
           onSelectActiveDay={setActiveRowIso}
           onSaveMoment={handleSaveMoment}
           onSaveMonthNote={handleSaveMonthNote}
+          onGuideSection={setActiveGuideSection}
         />
         <TrackingMatrix
           monthKey={monthKey}
           days={days}
+          customRows={monthCustomRows}
+          showWeightColumn={showWeightColumn}
           todayIso={todayIso}
           activeTopics={activeTopics}
           topicCompletionById={analytics.topicCompletionById}
@@ -762,11 +970,20 @@ export function HabitOSApp() {
           onSetWeight={handleSetWeight}
           onSetDailyScore={handleSetDailyScore}
           onOpenTopics={() => setTopicModalOpen(true)}
+          onAddQuickColumns={handleAddQuickColumns}
+          onToggleWeightColumn={handleToggleWeightColumn}
+          onAddCustomRows={handleAddCustomRows}
+          onRenameCustomRow={handleRenameCustomRow}
+          onDeleteCustomRow={handleDeleteCustomRow}
+          onGuideSection={setActiveGuideSection}
         />
       </main>
 
       {/* Mobile Fallback (< 768px): Single-Card "Today Only" Quick-Log View */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
+      <div
+        onMouseEnter={() => setActiveGuideSection("mobile")}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden"
+      >
         <MobileTodayCard
           selectedIso={mobileDateIso}
           todayIso={todayIso}
@@ -800,6 +1017,7 @@ export function HabitOSApp() {
         syncSource={data.syncSource}
         insightText={analytics.insightText}
         onOpenSyncDialog={() => setSyncDialogOpen(true)}
+        onGuideSection={setActiveGuideSection}
       />
 
       {/* Modals & Drawers */}
@@ -813,6 +1031,7 @@ export function HabitOSApp() {
         onReorderTopic={handleReorderTopic}
         onArchiveTopic={handleArchiveTopic}
         onRestoreTopic={handleRestoreTopic}
+        onDeleteTopic={handleDeleteTopic}
         onBulkImportTopics={handleBulkImportTopics}
       />
 

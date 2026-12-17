@@ -354,7 +354,10 @@ export function computeMonthAnalytics(
 
   // Auto-generated concise insight
   const ranked = leaderboard.filter((r) => r.pct !== null && r.goalCount > 0);
-  let insightText = "Log habits to unlock monthly insights.";
+  let insightText =
+    activeTopics.length === 0
+      ? "Blank tracker ready — click + Column to add your own habits or metrics."
+      : "Log habits to unlock monthly insights.";
   if (ranked.length >= 2) {
     const top = ranked[0]!;
     const low = ranked[ranked.length - 1]!;

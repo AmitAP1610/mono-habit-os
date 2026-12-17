@@ -190,6 +190,30 @@ export function buildMonthCsvExport(
     ];
   });
 
+  const customRowsForMonth = (data.customRows ?? [])
+    .filter((r) => r.month_key === monthKey)
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const customExportRows = customRowsForMonth.map((cr) => {
+    const key = `custom:${cr.id}`;
+    const log = data.dailyLogs[key];
+    const topicCells = topics.map((t) => {
+      const entry = data.topicEntries[makeEntryKey(t.id, key)];
+      if (!entry) return "";
+      if (entry.status === "skipped") return "SKIPPED";
+      if (t.type === "binary") return entry.status === "done" ? "X" : "";
+      return entry.numeric_value ?? "";
+    });
+    return [
+      cr.label,
+      "Custom",
+      log?.weight_kg ?? "",
+      log?.daily_score ?? "",
+      ...topicCells,
+      log?.moment_text ?? "",
+    ];
+  });
+
   const note = data.monthNotes[monthKey];
   const footer: (string | number | null)[][] = [];
   if (note && (note.biggest_win || note.slowed_down || note.one_adjustment || note.next_month_note)) {
@@ -201,7 +225,7 @@ export function buildMonthCsvExport(
     footer.push(["Next Month Staging Note", note.next_month_note]);
   }
 
-  return [header, ...rows, ...footer]
+  return [header, ...rows, ...customExportRows, ...footer]
     .map((r) => r.map(csvEscape).join(","))
     .join("\r\n");
 }

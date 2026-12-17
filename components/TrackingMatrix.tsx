@@ -4,29 +4,44 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { Plus, Trash2, X } from "lucide-react";
 import type {
+  CustomRow,
   DailyLog,
+  GuideSectionId,
   MatrixCellCoord,
   Topic,
   TopicEntry,
+  TopicType,
 } from "@/types/habit";
 import {
   isTopicActiveOnDate,
   makeEntryKey,
   type MonthDayMeta,
 } from "@/lib/date";
+import { SectionHelpTip } from "@/components/SectionHelpTip";
 
 const SCORE_VALUES = [0, 1, 2, 3, 4, 5] as const;
 const DOT_COL_WIDTH = 24;
 const PLOT_WIDTH = DOT_COL_WIDTH * 6; // 144px
 const DEFAULT_ROW_HEIGHT = 30;
 
+interface MatrixRowItem {
+  key: string;
+  isCustom: boolean;
+  customRow?: CustomRow;
+  day?: MonthDayMeta;
+}
+
 interface TrackingMatrixProps {
   monthKey: string;
   days: MonthDayMeta[];
+  customRows: CustomRow[];
+  showWeightColumn: boolean;
   todayIso: string;
   activeTopics: Topic[];
   topicCompletionById: Record<string, number | null>;
@@ -39,12 +54,25 @@ interface TrackingMatrixProps {
   onFocusCell: (coord: MatrixCellCoord) => void;
   onStartEditing: (coord: MatrixCellCoord | null) => void;
   onSelectActiveDay: (iso: string) => void;
-  onCycleBinary: (topicId: string, iso: string) => void;
-  onToggleGrace: (topicId: string, iso: string) => void;
-  onSetNumeric: (topicId: string, iso: string, value: number | null) => void;
-  onSetWeight: (iso: string, weight: number | null) => void;
-  onSetDailyScore: (iso: string, score: number | null) => void;
+  onCycleBinary: (topicId: string, rowKey: string) => void;
+  onToggleGrace: (topicId: string, rowKey: string) => void;
+  onSetNumeric: (topicId: string, rowKey: string, value: number | null) => void;
+  onSetWeight: (rowKey: string, weight: number | null) => void;
+  onSetDailyScore: (rowKey: string, score: number | null) => void;
   onOpenTopics: () => void;
+  onAddQuickColumns: (params: {
+    baseName: string;
+    count: number;
+    category: string;
+    type: TopicType;
+    target: number;
+    unit: string;
+  }) => void;
+  onToggleWeightColumn: () => void;
+  onAddCustomRows: (count: number, labelPrefix?: string) => void;
+  onRenameCustomRow: (id: string, label: string) => void;
+  onDeleteCustomRow: (id: string) => void;
+  onGuideSection: (id: GuideSectionId) => void;
 }
 
 interface PlotPoint {
@@ -57,6 +85,8 @@ interface PlotPoint {
 export function TrackingMatrix({
   monthKey,
   days,
+  customRows,
+  showWeightColumn,
   todayIso,
   activeTopics,
   topicCompletionById,
@@ -75,6 +105,12 @@ export function TrackingMatrix({
   onSetWeight,
   onSetDailyScore,
   onOpenTopics,
+  onAddQuickColumns,
+  onToggleWeightColumn,
+  onAddCustomRows,
+  onRenameCustomRow,
+  onDeleteCustomRow,
+  onGuideSection,
 }: TrackingMatrixProps) {
   const scrollWrapRef = useRef<HTMLDivElement>(null);
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
@@ -84,6 +120,35 @@ export function TrackingMatrix({
 
   const [inlineDraft, setInlineDraft] = useState<string>("");
   const inlineInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Quick "+ Column" panel inside the matrix header
+  const [colPopoverOpen, setColPopoverOpen] = useState(false);
+  const [colName, setColName] = useState("");
+  const [colCategory, setColCategory] = useState("General");
+  const [colType, setColType] = useState<TopicType>("binary");
+  const [colTarget, setColTarget] = useState("1");
+  const [colUnit, setColUnit] = useState("");
+  const [colCount, setColCount] = useState("1");
+
+  // Quick "+ N Rows" bar at bottom of matrix
+  const [rowCountInput, setRowCountInput] = useState("1");
+  const [rowPrefixInput, setRowPrefixInput] = useState("");
+
+  // Combined calendar rows + user-added custom rows
+  const allRows: MatrixRowItem[] = useMemo(
+    () => [
+      ...days.map((d) => ({ key: d.iso, isCustom: false, day: d })),
+      ...customRows.map((cr) => ({
+        key: `custom:${cr.id}`,
+        isCustom: true,
+        customRow: cr,
+      })),
+    ],
+    [days, customRows],
+  );
+
+  const weightOffset = showWeightColumn ? 1 : 0;
+  const scoreColIdx = weightOffset + activeTopics.length;
 
   const [svgMetrics, setSvgMetrics] = useState<{
     top: number;
@@ -95,13 +160,11 @@ export function TrackingMatrix({
     top: 0,
     left: 0,
     width: PLOT_WIDTH,
-    height: days.length * DEFAULT_ROW_HEIGHT,
+    height: allRows.length * DEFAULT_ROW_HEIGHT,
     points: [],
   });
 
-  const scoreColIdx = activeTopics.length + 1;
-
-  // Measure exact row/dot positions so the vertical SVG line connects dots with sub-pixel accuracy
+  // Measure exact row/dot positions so the vertical SVG line connects dots accurately
   const measurePlot = useCallback(() => {
     const tableWrap = scrollWrapRef.current?.querySelector(
       "[data-matrix-stage]",
@@ -117,13 +180,13 @@ export function TrackingMatrix({
     const originTop = tbodyRect.top - stageRect.top;
     const originLeft = firstTdRect.left - stageRect.left;
     const width = firstTdRect.width || PLOT_WIDTH;
-    const height = tbodyRect.height || days.length * DEFAULT_ROW_HEIGHT;
+    const height = tbodyRect.height || allRows.length * DEFAULT_ROW_HEIGHT;
 
     const colStep = width / 6;
     const pts: PlotPoint[] = [];
-    for (let i = 0; i < days.length; i++) {
-      const day = days[i]!;
-      const score = dailyLogs[day.iso]?.daily_score;
+    for (let i = 0; i < allRows.length; i++) {
+      const rowItem = allRows[i]!;
+      const score = dailyLogs[rowItem.key]?.daily_score;
       if (score === null || score === undefined) continue;
       const tr = rowRefs.current[i];
       if (!tr) continue;
@@ -132,12 +195,12 @@ export function TrackingMatrix({
         x: colStep * score + colStep / 2,
         y: trRect.top - tbodyRect.top + trRect.height / 2,
         score,
-        iso: day.iso,
+        iso: rowItem.key,
       });
     }
 
     setSvgMetrics({ top: originTop, left: originLeft, width, height, points: pts });
-  }, [days, dailyLogs]);
+  }, [allRows, dailyLogs]);
 
   useLayoutEffect(() => {
     measurePlot();
@@ -152,27 +215,24 @@ export function TrackingMatrix({
       ro?.disconnect();
       window.removeEventListener("resize", measurePlot);
     };
-  }, [measurePlot, activeTopics.length, monthKey]);
+  }, [measurePlot, activeTopics.length, monthKey, showWeightColumn]);
 
-  // Jump scroll to Today's row when Today button or 'T' shortcut fires
   useEffect(() => {
     if (jumpNonce === 0) return;
-    const todayIdx = days.findIndex((d) => d.iso === todayIso);
+    const todayIdx = allRows.findIndex((r) => r.key === todayIso);
     if (todayIdx >= 0) {
       rowRefs.current[todayIdx]?.scrollIntoView({
         behavior: "smooth",
         block: "center",
       });
     }
-  }, [jumpNonce, days, todayIso]);
+  }, [jumpNonce, allRows, todayIso]);
 
-  // Keep focused cell scrolled into view and browser focus synchronized when not inline-editing
   useEffect(() => {
     if (!focusedCell || editingCell) return;
     const key = `${focusedCell.row}:${focusedCell.col}`;
     const btn = cellBtnRefs.current[key];
     if (btn && document.activeElement !== btn) {
-      // Only steal focus if user isn't currently typing inside an input/textarea outside matrix
       const active = document.activeElement;
       const typingElsewhere =
         active &&
@@ -185,7 +245,6 @@ export function TrackingMatrix({
     }
   }, [focusedCell, editingCell]);
 
-  // Auto-focus & select text when entering inline edit mode
   useEffect(() => {
     if (editingCell && inlineInputRef.current) {
       inlineInputRef.current.focus();
@@ -193,59 +252,64 @@ export function TrackingMatrix({
     }
   }, [editingCell]);
 
-  const beginEditWeight = (row: number, iso: string) => {
-    const val = dailyLogs[iso]?.weight_kg;
+  const beginEditWeight = (row: number, rowKey: string) => {
+    const val = dailyLogs[rowKey]?.weight_kg;
     setInlineDraft(val === null || val === undefined ? "" : String(val));
     onFocusCell({ row, col: 0 });
     onStartEditing({ row, col: 0 });
   };
 
-  const beginEditNumeric = (row: number, col: number, topic: Topic, iso: string) => {
-    const val = topicEntries[makeEntryKey(topic.id, iso)]?.numeric_value;
+  const beginEditNumeric = (
+    row: number,
+    col: number,
+    topic: Topic,
+    rowKey: string,
+  ) => {
+    const val = topicEntries[makeEntryKey(topic.id, rowKey)]?.numeric_value;
     setInlineDraft(val === null || val === undefined ? "" : String(val));
     onFocusCell({ row, col });
     onStartEditing({ row, col });
   };
 
-  const commitInlineEdit = (
-    coord: MatrixCellCoord,
-    moveRowDelta = 0,
-  ) => {
-    const day = days[coord.row];
-    if (!day) {
+  const commitInlineEdit = (coord: MatrixCellCoord, moveRowDelta = 0) => {
+    const item = allRows[coord.row];
+    if (!item) {
       onStartEditing(null);
       return;
     }
 
     const trimmed = inlineDraft.trim();
-    if (coord.col === 0) {
+    if (showWeightColumn && coord.col === 0) {
       if (trimmed === "") {
-        onSetWeight(day.iso, null);
+        onSetWeight(item.key, null);
       } else {
         const num = Number.parseFloat(trimmed);
         if (!Number.isNaN(num) && num >= 0 && num <= 500) {
-          onSetWeight(day.iso, Math.round(num * 10) / 10);
+          onSetWeight(item.key, Math.round(num * 10) / 10);
         }
       }
-    } else if (coord.col >= 1 && coord.col <= activeTopics.length) {
-      const topic = activeTopics[coord.col - 1]!;
-      if (trimmed === "") {
-        onSetNumeric(topic.id, day.iso, null);
-      } else if (trimmed === "-" || trimmed.toLowerCase() === "s") {
-        onToggleGrace(topic.id, day.iso);
-      } else {
-        const num = Number.parseFloat(trimmed);
-        if (!Number.isNaN(num) && num >= 0) {
-          const finalVal =
-            topic.type === "score"
-              ? Math.min(5, Math.max(0, Math.round(num)))
-              : Math.round(num * 100) / 100;
-          onSetNumeric(topic.id, day.iso, finalVal);
+    } else {
+      const tIdx = coord.col - weightOffset;
+      const topic = activeTopics[tIdx];
+      if (topic) {
+        if (trimmed === "") {
+          onSetNumeric(topic.id, item.key, null);
+        } else if (trimmed === "-" || trimmed.toLowerCase() === "s") {
+          onToggleGrace(topic.id, item.key);
+        } else {
+          const num = Number.parseFloat(trimmed);
+          if (!Number.isNaN(num) && num >= 0) {
+            const finalVal =
+              topic.type === "score"
+                ? Math.min(5, Math.max(0, Math.round(num)))
+                : Math.round(num * 100) / 100;
+            onSetNumeric(topic.id, item.key, finalVal);
+          }
         }
       }
     }
 
-    const nextRow = Math.max(0, Math.min(days.length - 1, coord.row + moveRowDelta));
+    const nextRow = Math.max(0, Math.min(allRows.length - 1, coord.row + moveRowDelta));
     onStartEditing(null);
     onFocusCell({ row: nextRow, col: coord.col });
     window.requestAnimationFrame(() => {
@@ -253,21 +317,57 @@ export function TrackingMatrix({
     });
   };
 
-  // Build SVG path for connected line through logged scores
+  const handleQuickColSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Math.min(30, Math.max(1, Number.parseInt(colCount, 10) || 1));
+    const parsedTarget = Number.parseFloat(colTarget);
+    const safeTarget =
+      colType === "binary"
+        ? 1
+        : Number.isFinite(parsedTarget) && parsedTarget > 0
+          ? colType === "score"
+            ? Math.min(5, parsedTarget)
+            : parsedTarget
+          : colType === "score"
+            ? 4
+            : 1;
+    onAddQuickColumns({
+      baseName: colName.trim() || (n > 1 ? "Habit" : "New Habit"),
+      count: n,
+      category: colCategory.trim() || "General",
+      type: colType,
+      target: safeTarget,
+      unit: colType === "binary" ? "" : colUnit.trim() || (colType === "score" ? "/5" : ""),
+    });
+    setColName("");
+    setColCount("1");
+    setColPopoverOpen(false);
+  };
+
+  const handleAddRows = () => {
+    const n = Math.min(50, Math.max(1, Number.parseInt(rowCountInput, 10) || 1));
+    onAddCustomRows(n, rowPrefixInput.trim() || undefined);
+    setRowCountInput("1");
+    setRowPrefixInput("");
+    onGuideSection("custom_rows");
+  };
+
   const polylinePoints = svgMetrics.points.map((p) => `${p.x},${p.y}`).join(" ");
 
   return (
     <section
       aria-label="Habit tracking matrix and daily score plot"
-      className="flex min-h-0 min-w-0 flex-col bg-surface"
+      onMouseEnter={() => onGuideSection("matrix")}
+      className="relative flex min-h-0 min-w-0 flex-col bg-surface"
     >
-      {/* Pane Sub-header / Legend */}
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface-subtle/70 px-3">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-text shrink-0">
+      {/* Pane Sub-header / Controls */}
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface-subtle px-3">
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+          <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-text">
             Tracking Matrix
           </span>
-          <div className="hidden items-center gap-2.5 text-[10.5px] font-mono text-muted-subtle sm:flex">
+          <SectionHelpTip sectionId="matrix" onInspect={onGuideSection} />
+          <div className="hidden items-center gap-2.5 text-[10.5px] font-mono text-muted-subtle lg:flex">
             <span className="inline-flex items-center gap-1">
               <span className="font-bold text-accent">X</span> Done
             </span>
@@ -279,10 +379,197 @@ export function TrackingMatrix({
             </span>
           </div>
         </div>
-        <span className="font-mono text-[10px] text-muted-subtle shrink-0 tabular-nums">
-          {activeTopics.length} topics
-        </span>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="hidden font-mono text-[10px] text-muted-subtle tabular-nums sm:inline">
+            {activeTopics.length} cols · {allRows.length} rows
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setColPopoverOpen((v) => !v);
+              onGuideSection("columns");
+            }}
+            onMouseEnter={() => onGuideSection("columns")}
+            className="inline-flex h-7 items-center gap-1 rounded border border-accent/50 bg-accent-soft px-2 font-mono text-[10.5px] font-semibold text-accent-text hover:opacity-90 cursor-pointer"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            <span>+ Column</span>
+          </button>
+        </div>
       </div>
+
+      {/* Inline Quick-Add Column(s) Drawer Panel */}
+      {colPopoverOpen && (
+        <form
+          onSubmit={handleQuickColSubmit}
+          onMouseEnter={() => onGuideSection("columns")}
+          className="shrink-0 border-b border-hairline bg-canvas px-3 py-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-ink">
+              Add 1 or N Custom Columns
+            </span>
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-muted-text cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showWeightColumn}
+                  onChange={onToggleWeightColumn}
+                />
+                Show Weight (kg) column
+              </label>
+              <button
+                type="button"
+                onClick={onOpenTopics}
+                className="font-mono text-[10.5px] text-accent-text hover:underline cursor-pointer"
+              >
+                Full Manager / CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => setColPopoverOpen(false)}
+                aria-label="Close quick add column form"
+                className="rounded p-0.5 text-muted-subtle hover:bg-surface-hover hover:text-ink cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[140px] flex-1">
+              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                Column Name (prefix if N &gt; 1)
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={colName}
+                onChange={(e) => setColName(e.target.value)}
+                placeholder="e.g., Water, Gym, Coding…"
+                className="h-7 w-full rounded border border-hairline-strong bg-surface px-2 text-xs text-ink"
+              />
+            </div>
+
+            <div className="w-[100px]">
+              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                Category
+              </label>
+              <input
+                type="text"
+                value={colCategory}
+                onChange={(e) => setColCategory(e.target.value)}
+                placeholder="Health"
+                className="h-7 w-full rounded border border-hairline-strong bg-surface px-2 text-xs text-ink"
+              />
+            </div>
+
+            <div className="w-[110px]">
+              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                Type
+              </label>
+              <select
+                value={colType}
+                onChange={(e) => {
+                  const next = e.target.value as TopicType;
+                  setColType(next);
+                  if (next === "binary") {
+                    setColTarget("1");
+                    setColUnit("");
+                  } else if (next === "score") {
+                    setColTarget("4");
+                    setColUnit("/5");
+                  } else {
+                    setColTarget("1");
+                    setColUnit("");
+                  }
+                }}
+                className="h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 text-xs text-ink"
+              >
+                <option value="binary">Binary (Y/N)</option>
+                <option value="numeric">Numeric</option>
+                <option value="score">Score (0–5)</option>
+              </select>
+            </div>
+
+            {colType !== "binary" && (
+              <>
+                <div className="w-[62px]">
+                  <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                    Target
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.1"
+                    max={colType === "score" ? 5 : undefined}
+                    value={colTarget}
+                    onChange={(e) => setColTarget(e.target.value)}
+                    className="no-spinners h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 text-center font-mono text-xs text-ink"
+                  />
+                </div>
+                <div className="w-[58px]">
+                  <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                    Unit
+                  </label>
+                  <input
+                    type="text"
+                    value={colUnit}
+                    onChange={(e) => setColUnit(e.target.value)}
+                    placeholder="L, hrs"
+                    className="h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 font-mono text-xs text-ink"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="w-[58px]">
+              <label className="mb-0.5 block font-mono text-[9.5px] text-muted-subtle">
+                Count (N)
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                value={colCount}
+                onChange={(e) => setColCount(e.target.value)}
+                className="no-spinners h-7 w-full rounded border border-hairline-strong bg-surface px-1.5 text-center font-mono text-xs font-semibold text-accent-text"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex h-7 items-center gap-1 rounded bg-accent px-3 font-mono text-[11px] font-semibold text-white hover:opacity-90 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add {Math.max(1, Number.parseInt(colCount, 10) || 1) > 1 ? `${Math.min(30, Number.parseInt(colCount, 10) || 1)} Cols` : "Col"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Subtle Empty-State Hint Banner (still keeps the full blank grid usable!) */}
+      {activeTopics.length === 0 && !colPopoverOpen && (
+        <div
+          onMouseEnter={() => onGuideSection("columns")}
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-subtle/50 px-3 py-1.5 text-[11.5px]"
+        >
+          <span className="text-muted-text">
+            Blank tracker — click <strong className="font-mono text-accent-text">+ Column</strong> to add any number of habit/metric columns, or scroll down to add custom rows.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setColPopoverOpen(true);
+              onGuideSection("columns");
+            }}
+            className="font-mono text-[11px] font-semibold text-accent-text hover:underline cursor-pointer"
+          >
+            Add your first column →
+          </button>
+        </div>
+      )}
 
       {/* Scrollable Matrix Container */}
       <div
@@ -292,47 +579,37 @@ export function TrackingMatrix({
         tabIndex={0}
         className="journal-scroll min-h-0 flex-1 overflow-auto focus:outline-none"
       >
-        {activeTopics.length === 0 ? (
-          <div className="grid-paper flex h-full min-h-[260px] flex-col items-center justify-center p-8 text-center">
-            <p className="font-mono text-sm font-medium text-ink">
-              No active topics for this month
-            </p>
-            <p className="mt-1 max-w-xs text-xs text-muted-text">
-              Add a habit or import a CSV sheet to start tracking this month.
-            </p>
-            <button
-              type="button"
-              onClick={onOpenTopics}
-              className="mt-4 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
-            >
-              + Add Topic / CSV
-            </button>
-          </div>
-        ) : (
-          <div data-matrix-stage className="relative w-max min-w-full">
-            <table className="w-full border-separate border-spacing-0 text-xs">
-              <caption className="sr-only">
-                Daily tracking matrix for {monthKey}
-              </caption>
+        <div data-matrix-stage className="relative w-max min-w-full">
+          <table className="w-full border-separate border-spacing-0 text-xs">
+            <caption className="sr-only">
+              Daily tracking matrix for {monthKey}
+            </caption>
 
-              <thead className="sticky top-0 z-20 bg-surface">
-                <tr className="h-[148px]">
-                  {/* Sticky Day Corner */}
+            <thead className="sticky top-0 z-20 bg-surface">
+              <tr className="h-[172px]">
+                {/* Sticky Day Corner */}
+                <th
+                  scope="col"
+                  className="sticky left-0 z-30 w-16 min-w-16 border-b border-r border-hairline bg-surface-subtle px-1.5 pb-2 text-left align-bottom font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-text"
+                >
+                  Day
+                </th>
+
+                {/* Optional Weight (kg) Header */}
+                {showWeightColumn && (
                   <th
                     scope="col"
-                    className="sticky left-0 z-30 w-12 min-w-12 border-b border-r border-hairline bg-surface-subtle px-1.5 pb-2 text-left align-bottom font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-text"
-                  >
-                    Day
-                  </th>
-
-                  {/* Weight (kg) Header */}
-                  <th
-                    scope="col"
-                    className={`w-[62px] min-w-[62px] border-b border-r border-hairline px-1 pb-2 align-bottom font-mono ${
-                      focusedCell?.col === 0 ? "bg-accent-soft/50" : "bg-surface"
-                    }`}
+                    onMouseEnter={() => onGuideSection("weight")}
+                    style={{
+                      backgroundColor:
+                        focusedCell?.col === 0
+                          ? "var(--header-focus-bg)"
+                          : "var(--surface)",
+                    }}
+                    className="w-[64px] min-w-[64px] border-b border-r border-hairline px-1 pb-2 align-bottom font-mono"
                   >
                     <div className="flex flex-col items-center justify-end gap-1.5">
+                      <SectionHelpTip sectionId="weight" onInspect={onGuideSection} />
                       <span className="vertical-header text-[11px] font-semibold text-ink">
                         Weight
                       </span>
@@ -341,159 +618,241 @@ export function TrackingMatrix({
                       </span>
                     </div>
                   </th>
+                )}
 
-                  {/* Dynamic Topic Headers */}
-                  {activeTopics.map((topic, tIdx) => {
-                    const colIdx = tIdx + 1;
-                    const pct = topicCompletionById[topic.id];
-                    const isFocusedCol = focusedCell?.col === colIdx;
-                    const isArchived = Boolean(topic.archived_at);
-                    const colWidthClass =
-                      topic.type === "numeric"
-                        ? "w-[58px] min-w-[58px]"
-                        : "w-[46px] min-w-[46px]";
-                    return (
-                      <th
-                        key={topic.id}
-                        scope="col"
-                        title={`${topic.name} (${topic.category}) · ${
-                          topic.type === "binary"
-                            ? "Binary habit"
-                            : topic.type === "numeric"
-                              ? `Target ${topic.target_value}${topic.unit ? ` ${topic.unit}` : ""}`
-                              : `Rating 0–5 (goal ${topic.target_value}/5)`
-                        }${isArchived ? ` · Archived ${topic.archived_at}` : ""}`}
-                        className={`${colWidthClass} border-b border-r border-hairline px-1 pb-2 align-bottom font-mono transition-colors ${
-                          isFocusedCol ? "bg-accent-soft/50" : "bg-surface"
-                        }`}
-                      >
-                        <div className="flex h-full flex-col items-center justify-end gap-1.5">
-                          <span
-                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                              topic.type === "binary"
-                                ? "bg-accent"
-                                : topic.type === "numeric"
-                                  ? "bg-sage"
-                                  : "ring-1.5 ring-sage bg-transparent"
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span
-                            className={`vertical-header max-h-[96px] overflow-hidden text-ellipsis text-[11px] font-medium leading-none ${
-                              isArchived ? "italic text-muted-subtle" : "text-ink"
-                            }`}
-                          >
-                            {topic.name}
-                          </span>
-                          <span className="text-[9px] font-medium text-muted-subtle leading-none">
-                            {topic.type === "numeric"
-                              ? `${topic.target_value}${topic.unit}`
-                              : topic.type === "score"
-                                ? "0–5"
-                                : isArchived
-                                  ? "arch"
-                                  : "Y/N"}
-                          </span>
-                          <span
-                            className={`text-[9.5px] font-semibold tabular-nums leading-none ${
-                              pct === null
-                                ? "text-muted-subtle"
-                                : pct >= 80
-                                  ? "text-sage-text"
-                                  : pct >= 55
-                                    ? "text-accent-text"
-                                    : "text-muted-text"
-                            }`}
-                          >
-                            {pct === null ? "—" : `${pct}%`}
-                          </span>
-                        </div>
-                      </th>
-                    );
-                  })}
+                {/* Dynamic User-Added Topic Headers */}
+                {activeTopics.map((topic, tIdx) => {
+                  const colIdx = weightOffset + tIdx;
+                  const pct = topicCompletionById[topic.id];
+                  const isFocusedCol = focusedCell?.col === colIdx;
+                  const isArchived = Boolean(topic.archived_at);
+                  const colWidthClass =
+                    topic.type === "numeric"
+                      ? "w-[60px] min-w-[60px]"
+                      : "w-[48px] min-w-[48px]";
+                  return (
+                    <th
+                      key={topic.id}
+                      scope="col"
+                      onMouseEnter={() => onGuideSection("columns")}
+                      style={{
+                        backgroundColor: isFocusedCol
+                          ? "var(--header-focus-bg)"
+                          : "var(--surface)",
+                      }}
+                      title={`${topic.name} (${topic.category}) · ${
+                        topic.type === "binary"
+                          ? "Binary habit"
+                          : topic.type === "numeric"
+                            ? `Target ${topic.target_value}${topic.unit ? ` ${topic.unit}` : ""}`
+                            : `Rating 0–5 (goal ${topic.target_value}/5)`
+                      }${isArchived ? ` · Archived ${topic.archived_at}` : ""}`}
+                      className={`${colWidthClass} border-b border-r border-hairline px-1 pb-2 align-bottom font-mono`}
+                    >
+                      <div className="flex h-full flex-col items-center justify-end gap-1.5">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            topic.type === "binary"
+                              ? "bg-accent"
+                              : topic.type === "numeric"
+                                ? "bg-sage"
+                                : "border-[1.5px] border-sage bg-transparent"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`vertical-header max-h-[116px] text-[11px] font-medium leading-none ${
+                            isArchived ? "italic text-muted-subtle" : "text-ink"
+                          }`}
+                        >
+                          {topic.name}
+                        </span>
+                        <span className="text-[9px] font-medium leading-none text-muted-subtle">
+                          {topic.type === "numeric"
+                            ? `${topic.target_value}${topic.unit}`
+                            : topic.type === "score"
+                              ? "0–5"
+                              : isArchived
+                                ? "arch"
+                                : "Y/N"}
+                        </span>
+                        <span
+                          className={`text-[9.5px] font-semibold leading-none tabular-nums ${
+                            pct === null
+                              ? "text-muted-subtle"
+                              : pct >= 80
+                                ? "text-sage-text"
+                                : pct >= 55
+                                  ? "text-accent-text"
+                                  : "text-muted-text"
+                          }`}
+                        >
+                          {pct === null ? "—" : `${pct}%`}
+                        </span>
+                      </div>
+                    </th>
+                  );
+                })}
 
-                  {/* 0–5 Daily Score Dot Plot Header */}
-                  <th
-                    scope="col"
-                    style={{ width: PLOT_WIDTH, minWidth: PLOT_WIDTH }}
-                    className={`border-b border-hairline px-0 pb-1.5 align-bottom font-mono ${
-                      focusedCell?.col === scoreColIdx ? "bg-accent-soft/50" : "bg-surface"
-                    }`}
+                {/* Inline "+ Col" Header Cell to add n columns right inside the table */}
+                <th
+                  scope="col"
+                  onMouseEnter={() => onGuideSection("columns")}
+                  className="w-[44px] min-w-[44px] border-b border-r border-hairline bg-surface-subtle/50 px-1 pb-2 align-bottom font-mono"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColPopoverOpen(true);
+                      onGuideSection("columns");
+                    }}
+                    aria-label="Add one or more columns"
+                    title="Add 1 or N columns"
+                    className="flex h-[120px] w-full flex-col items-center justify-end gap-1.5 rounded py-1 text-muted-subtle transition-colors hover:bg-accent-soft hover:text-accent-text cursor-pointer"
                   >
-                    <div className="flex flex-col items-center justify-end gap-2">
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="vertical-header text-[10px] font-semibold">
+                      Add Col
+                    </span>
+                  </button>
+                </th>
+
+                {/* 0–5 Daily Score Dot Plot Header */}
+                <th
+                  scope="col"
+                  onMouseEnter={() => onGuideSection("dotplot")}
+                  style={{
+                    width: PLOT_WIDTH,
+                    minWidth: PLOT_WIDTH,
+                    backgroundColor:
+                      focusedCell?.col === scoreColIdx
+                        ? "var(--header-focus-bg)"
+                        : "var(--surface)",
+                  }}
+                  className="border-b border-hairline px-0 pb-1.5 align-bottom font-mono"
+                >
+                  <div className="flex flex-col items-center justify-end gap-2">
+                    <div className="flex items-center gap-1">
                       <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-text">
                         Daily Score
                       </span>
-                      <span className="text-[9px] text-sage-text font-medium">
-                        0–5 Dot Plot
-                      </span>
-                      <div className="grid w-full grid-cols-6 border-t border-hairline/70 pt-1 text-center text-[10px] font-semibold text-muted-text tabular-nums">
-                        {SCORE_VALUES.map((n) => (
-                          <span key={n}>{n}</span>
-                        ))}
-                      </div>
+                      <SectionHelpTip sectionId="dotplot" onInspect={onGuideSection} />
                     </div>
-                  </th>
-                </tr>
-              </thead>
+                    <span className="text-[9px] font-medium text-sage-text">
+                      0–5 Dot Plot
+                    </span>
+                    <div className="grid w-full grid-cols-6 border-t border-hairline/70 pt-1 text-center text-[10px] font-semibold text-muted-text tabular-nums">
+                      {SCORE_VALUES.map((n) => (
+                        <span key={n}>{n}</span>
+                      ))}
+                    </div>
+                  </div>
+                </th>
+              </tr>
+            </thead>
 
-              <tbody ref={tbodyRef}>
-                {days.map((day, rowIdx) => {
-                  const isToday = day.iso === todayIso;
-                  const isActiveRow =
-                    day.iso === activeRowIso || focusedCell?.row === rowIdx;
-                  const log = dailyLogs[day.iso];
-                  const weight = log?.weight_kg ?? null;
-                  const dailyScore = log?.daily_score ?? null;
+            <tbody ref={tbodyRef}>
+              {allRows.map((item, rowIdx) => {
+                const isCustom = item.isCustom;
+                const isToday = !isCustom && item.key === todayIso;
+                const isActiveRow =
+                  item.key === activeRowIso || focusedCell?.row === rowIdx;
+                const log = dailyLogs[item.key];
+                const weight = log?.weight_kg ?? null;
+                const dailyScore = log?.daily_score ?? null;
 
-                  const rowBgStyle = isToday
-                    ? { backgroundColor: "var(--accent-row)" }
-                    : isActiveRow
-                      ? { backgroundColor: "var(--surface-hover)" }
-                      : day.isWeekend
-                        ? { backgroundColor: "var(--weekend-bg)" }
-                        : undefined;
+                const rowBgStyle = isToday
+                  ? { backgroundColor: "var(--accent-row)" }
+                  : isActiveRow
+                    ? { backgroundColor: "var(--surface-hover)" }
+                    : !isCustom && item.day?.isWeekend
+                      ? { backgroundColor: "var(--weekend-bg)" }
+                      : undefined;
 
-                  const isEditingWeight =
-                    editingCell?.row === rowIdx && editingCell.col === 0;
-                  const isFocusedWeight =
-                    focusedCell?.row === rowIdx && focusedCell.col === 0;
+                const isEditingWeight =
+                  showWeightColumn &&
+                  editingCell?.row === rowIdx &&
+                  editingCell.col === 0;
+                const isFocusedWeight =
+                  showWeightColumn &&
+                  focusedCell?.row === rowIdx &&
+                  focusedCell.col === 0;
 
-                  return (
-                    <tr
-                      key={day.iso}
-                      ref={(el) => {
-                        rowRefs.current[rowIdx] = el;
+                return (
+                  <tr
+                    key={item.key}
+                    ref={(el) => {
+                      rowRefs.current[rowIdx] = el;
+                    }}
+                    data-day-row={item.key}
+                    style={rowBgStyle}
+                    className="matrix-row group"
+                  >
+                    {/* Sticky Row Label (Day 01..31 or Editable Custom Row Label) */}
+                    <th
+                      scope="row"
+                      onClick={() => onSelectActiveDay(item.key)}
+                      onMouseEnter={() =>
+                        onGuideSection(isCustom ? "custom_rows" : "matrix")
+                      }
+                      style={{
+                        backgroundColor: isToday
+                          ? "var(--accent-soft)"
+                          : isActiveRow
+                            ? "var(--surface-hover)"
+                            : !isCustom && item.day?.isWeekend
+                              ? "var(--surface-subtle)"
+                              : "var(--surface)",
                       }}
-                      data-day-row={day.iso}
-                      style={rowBgStyle}
-                      className="matrix-row group"
+                      className={`sticky left-0 z-10 h-[30px] border-b border-r border-hairline px-1.5 text-left font-mono text-[11px] font-normal tabular-nums ${
+                        isToday
+                          ? "border-l-[3px] border-l-accent font-bold text-accent-text"
+                          : isCustom
+                            ? "border-l-[3px] border-l-sage/70 text-sage-text"
+                            : "text-muted-text"
+                      }`}
                     >
-                      {/* Sticky Day Cell */}
-                      <th
-                        scope="row"
-                        onClick={() => onSelectActiveDay(day.iso)}
-                        style={{
-                          backgroundColor: isToday
-                            ? "var(--accent-soft)"
-                            : isActiveRow
-                              ? "var(--surface-hover)"
-                              : day.isWeekend
-                                ? "var(--surface-subtle)"
-                                : "var(--surface)",
-                        }}
-                        className={`sticky left-0 z-10 h-[30px] border-b border-r border-hairline px-1.5 text-left font-mono text-[11px] font-normal tabular-nums cursor-pointer ${
-                          isToday ? "border-l-[3px] border-l-accent font-bold text-accent-text" : "text-muted-text"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span>{day.dayPadded}</span>
-                          <span className="text-[9px] opacity-80">{day.weekdayLetter}</span>
+                      {isCustom && item.customRow ? (
+                        <div className="flex items-center gap-0.5">
+                          <input
+                            type="text"
+                            aria-label={`Rename custom row ${item.customRow.label}`}
+                            value={item.customRow.label}
+                            onChange={(e) =>
+                              onRenameCustomRow(item.customRow!.id, e.target.value)
+                            }
+                            onFocus={() => onGuideSection("custom_rows")}
+                            className="w-full min-w-0 bg-transparent text-[10px] font-medium text-sage-text focus:bg-surface focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteCustomRow(item.customRow!.id);
+                            }}
+                            aria-label={`Delete row ${item.customRow.label}`}
+                            title="Delete custom row"
+                            className="shrink-0 text-muted-subtle opacity-0 transition-opacity hover:text-danger group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          </button>
                         </div>
-                      </th>
+                      ) : (
+                        <div className="flex items-center justify-between cursor-pointer">
+                          <span>{item.day?.dayPadded}</span>
+                          <span className="text-[9px] opacity-80">
+                            {item.day?.weekdayLetter}
+                          </span>
+                        </div>
+                      )}
+                    </th>
 
-                      {/* Weight (kg) Cell */}
-                      <td className="h-[30px] border-b border-r border-hairline p-0 align-middle">
+                    {/* Optional Weight (kg) Cell */}
+                    {showWeightColumn && (
+                      <td
+                        onMouseEnter={() => onGuideSection("weight")}
+                        className="h-[30px] border-b border-r border-hairline p-0 align-middle"
+                      >
                         {isEditingWeight ? (
                           <input
                             ref={inlineInputRef}
@@ -501,7 +860,7 @@ export function TrackingMatrix({
                             step="0.1"
                             min="0"
                             max="500"
-                            aria-label={`Weight kg for ${day.iso}`}
+                            aria-label={`Weight kg for ${item.key}`}
                             value={inlineDraft}
                             onChange={(e) => setInlineDraft(e.target.value)}
                             onBlur={() => commitInlineEdit({ row: rowIdx, col: 0 }, 0)}
@@ -526,314 +885,385 @@ export function TrackingMatrix({
                             }}
                             type="button"
                             data-matrix-cell="true"
-                            aria-label={`Weight on ${day.iso}: ${weight !== null ? `${weight} kg` : "empty"}`}
+                            aria-label={`Weight on ${item.key}: ${weight !== null ? `${weight} kg` : "empty"}`}
                             onClick={() => {
-                              onSelectActiveDay(day.iso);
-                              beginEditWeight(rowIdx, day.iso);
+                              onSelectActiveDay(item.key);
+                              onGuideSection("weight");
+                              beginEditWeight(rowIdx, item.key);
                             }}
                             onFocus={() => {
                               onFocusCell({ row: rowIdx, col: 0 });
-                              onSelectActiveDay(day.iso);
+                              onSelectActiveDay(item.key);
+                              onGuideSection("weight");
                             }}
                             className={`flex h-[29px] w-full items-center justify-center font-mono text-[11px] tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
-                              weight !== null ? "font-medium text-sage-text" : "text-muted/50"
+                              weight !== null
+                                ? "font-medium text-sage-text"
+                                : "text-muted/45"
                             } ${isFocusedWeight ? "matrix-cell-focused" : ""}`}
                           >
                             {weight !== null ? weight.toFixed(1) : "·"}
                           </button>
                         )}
                       </td>
+                    )}
 
-                      {/* Dynamic Topic Cells */}
-                      {activeTopics.map((topic, tIdx) => {
-                        const colIdx = tIdx + 1;
-                        const activeOnDay = isTopicActiveOnDate(topic, day.iso);
-                        const entry = topicEntries[makeEntryKey(topic.id, day.iso)];
-                        const isFocused =
-                          focusedCell?.row === rowIdx && focusedCell.col === colIdx;
-                        const isEditing =
-                          editingCell?.row === rowIdx && editingCell.col === colIdx;
+                    {/* Dynamic Topic Cells */}
+                    {activeTopics.map((topic, tIdx) => {
+                      const colIdx = weightOffset + tIdx;
+                      const activeOnDay = isCustom
+                        ? true
+                        : isTopicActiveOnDate(topic, item.key);
+                      const entry = topicEntries[makeEntryKey(topic.id, item.key)];
+                      const isFocused =
+                        focusedCell?.row === rowIdx && focusedCell.col === colIdx;
+                      const isEditing =
+                        editingCell?.row === rowIdx && editingCell.col === colIdx;
 
-                        if (!activeOnDay) {
-                          return (
-                            <td
-                              key={topic.id}
-                              className="h-[30px] border-b border-r border-hairline p-0 text-center align-middle"
-                            >
-                              <button
-                                ref={(el) => {
-                                  cellBtnRefs.current[`${rowIdx}:${colIdx}`] = el;
-                                }}
-                                type="button"
-                                aria-label={`${topic.name} inactive on ${day.iso}`}
-                                onFocus={() => {
-                                  onFocusCell({ row: rowIdx, col: colIdx });
-                                  onSelectActiveDay(day.iso);
-                                }}
-                                className={`flex h-[29px] w-full items-center justify-center font-mono text-[10px] text-muted/40 ${
-                                  isFocused ? "matrix-cell-focused" : ""
-                                }`}
-                              >
-                                /
-                              </button>
-                            </td>
-                          );
-                        }
-
-                        if (topic.type === "binary") {
-                          const status = entry?.status ?? "empty";
-                          return (
-                            <td
-                              key={topic.id}
-                              className="h-[30px] border-b border-r border-hairline p-0 align-middle"
-                            >
-                              <button
-                                ref={(el) => {
-                                  cellBtnRefs.current[`${rowIdx}:${colIdx}`] = el;
-                                }}
-                                type="button"
-                                data-matrix-cell="true"
-                                aria-label={`${topic.name} on ${day.iso}: ${
-                                  status === "done"
-                                    ? "done"
-                                    : status === "skipped"
-                                      ? "grace day skipped"
-                                      : "empty"
-                                }`}
-                                onClick={() => {
-                                  onSelectActiveDay(day.iso);
-                                  onFocusCell({ row: rowIdx, col: colIdx });
-                                  onCycleBinary(topic.id, day.iso);
-                                }}
-                                onFocus={() => {
-                                  onFocusCell({ row: rowIdx, col: colIdx });
-                                  onSelectActiveDay(day.iso);
-                                }}
-                                className={`flex h-[29px] w-full items-center justify-center font-mono text-[12px] font-bold transition-colors cursor-pointer ${
-                                  status === "done"
-                                    ? "bg-accent-soft/85 text-accent-text hover:bg-accent-soft"
-                                    : status === "skipped"
-                                      ? "bg-surface-subtle/80 text-muted hover:bg-surface-hover"
-                                      : "text-transparent hover:bg-surface-hover hover:text-muted/40"
-                                } ${isFocused ? "matrix-cell-focused" : ""}`}
-                              >
-                                {status === "done"
-                                  ? "X"
-                                  : status === "skipped"
-                                    ? "–"
-                                    : "·"}
-                              </button>
-                            </td>
-                          );
-                        }
-
-                        // Numeric Target or Rating Scale (0–5)
-                        const isSkipped = entry?.status === "skipped";
-                        const numVal = entry?.numeric_value ?? null;
-                        const target = topic.target_value || 1;
-                        const pctFill =
-                          numVal !== null && numVal > 0
-                            ? Math.min(100, Math.round((numVal / target) * 100))
-                            : 0;
-                        const metTarget = numVal !== null && numVal >= target;
-
+                      if (!activeOnDay) {
                         return (
                           <td
                             key={topic.id}
-                            className="relative h-[30px] border-b border-r border-hairline p-0 align-middle"
+                            className="h-[30px] border-b border-r border-hairline p-0 text-center align-middle"
                           >
-                            {isEditing ? (
-                              <input
-                                ref={inlineInputRef}
-                                type="number"
-                                step={topic.type === "score" ? "1" : "any"}
-                                min="0"
-                                max={topic.type === "score" ? "5" : undefined}
-                                aria-label={`${topic.name} value for ${day.iso}`}
-                                value={inlineDraft}
-                                onChange={(e) => setInlineDraft(e.target.value)}
-                                onBlur={() =>
-                                  commitInlineEdit({ row: rowIdx, col: colIdx }, 0)
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    commitInlineEdit({ row: rowIdx, col: colIdx }, 1);
-                                  } else if (e.key === "Escape") {
-                                    e.preventDefault();
-                                    onStartEditing(null);
-                                    window.requestAnimationFrame(() =>
-                                      cellBtnRefs.current[`${rowIdx}:${colIdx}`]?.focus(),
-                                    );
-                                  } else if (e.key.toLowerCase() === "s") {
-                                    e.preventDefault();
-                                    onToggleGrace(topic.id, day.iso);
-                                    onStartEditing(null);
-                                    window.requestAnimationFrame(() =>
-                                      cellBtnRefs.current[`${rowIdx}:${colIdx}`]?.focus(),
-                                    );
-                                  }
-                                }}
-                                className="no-spinners h-[29px] w-full bg-surface px-1 text-center font-mono text-[11px] font-semibold text-sage-text tabular-nums outline-2 -outline-offset-2 outline-accent"
-                              />
-                            ) : (
-                              <button
-                                ref={(el) => {
-                                  cellBtnRefs.current[`${rowIdx}:${colIdx}`] = el;
-                                }}
-                                type="button"
-                                data-matrix-cell="true"
-                                aria-label={`${topic.name} on ${day.iso}: ${
-                                  isSkipped
-                                    ? "grace day skipped"
-                                    : numVal !== null
-                                      ? `${numVal}${topic.unit ? ` ${topic.unit}` : ""}`
-                                      : "empty"
-                                }`}
-                                onClick={() => {
-                                  onSelectActiveDay(day.iso);
-                                  beginEditNumeric(rowIdx, colIdx, topic, day.iso);
-                                }}
-                                onFocus={() => {
-                                  onFocusCell({ row: rowIdx, col: colIdx });
-                                  onSelectActiveDay(day.iso);
-                                }}
-                                className={`relative flex h-[29px] w-full flex-col items-center justify-center overflow-hidden font-mono text-[11px] tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
-                                  isSkipped
-                                    ? "bg-surface-subtle/80 text-muted font-bold"
-                                    : metTarget
-                                      ? "bg-sage-soft/55 font-semibold text-sage-text"
-                                      : numVal !== null && numVal > 0
-                                        ? "text-ink"
-                                        : "text-muted/45"
-                                } ${isFocused ? "matrix-cell-focused" : ""}`}
-                              >
-                                <span className="relative z-[1] leading-none">
-                                  {isSkipped
-                                    ? "–"
-                                    : numVal !== null
-                                      ? topic.type === "score"
-                                        ? numVal
-                                        : Number.isInteger(numVal)
-                                          ? numVal
-                                          : numVal.toFixed(1)
-                                      : "·"}
-                                </span>
-                                {!isSkipped && pctFill > 0 && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="absolute bottom-0 left-0 h-[2px] transition-all"
-                                    style={{
-                                      width: `${pctFill}%`,
-                                      backgroundColor: metTarget
-                                        ? "var(--sage)"
-                                        : "var(--accent)",
-                                      opacity: metTarget ? 0.9 : 0.65,
-                                    }}
-                                  />
-                                )}
-                              </button>
-                            )}
+                            <button
+                              ref={(el) => {
+                                cellBtnRefs.current[`${rowIdx}:${colIdx}`] = el;
+                              }}
+                              type="button"
+                              aria-label={`${topic.name} inactive on ${item.key}`}
+                              onFocus={() => {
+                                onFocusCell({ row: rowIdx, col: colIdx });
+                                onSelectActiveDay(item.key);
+                              }}
+                              className={`flex h-[29px] w-full items-center justify-center font-mono text-[10px] text-muted/40 ${
+                                isFocused ? "matrix-cell-focused" : ""
+                              }`}
+                            >
+                              /
+                            </button>
                           </td>
                         );
-                      })}
+                      }
 
-                      {/* 0–5 Daily Score Dot Plot Cell */}
-                      <td
-                        ref={(el) => {
-                          plotTdRefs.current[rowIdx] = el;
-                        }}
-                        style={{ width: PLOT_WIDTH, minWidth: PLOT_WIDTH }}
-                        className={`relative h-[30px] border-b border-hairline p-0 align-middle ${
-                          focusedCell?.row === rowIdx && focusedCell.col === scoreColIdx
-                            ? "matrix-cell-focused"
-                            : ""
-                        }`}
-                      >
-                        <div className="relative z-[2] grid h-[29px] w-full grid-cols-6">
-                          {SCORE_VALUES.map((scoreVal) => {
-                            const isSelected = dailyScore === scoreVal;
-                            return (
-                              <button
-                                key={scoreVal}
-                                ref={
-                                  scoreVal === 0
-                                    ? (el) => {
-                                        cellBtnRefs.current[`${rowIdx}:${scoreColIdx}`] = el;
-                                      }
-                                    : undefined
-                                }
-                                type="button"
-                                tabIndex={scoreVal === 0 ? 0 : -1}
-                                aria-label={`Daily score ${scoreVal} of 5 for ${day.iso}`}
-                                aria-pressed={isSelected}
-                                onFocus={() => {
-                                  onFocusCell({ row: rowIdx, col: scoreColIdx });
-                                  onSelectActiveDay(day.iso);
-                                }}
-                                onClick={() => {
-                                  onSelectActiveDay(day.iso);
-                                  onFocusCell({ row: rowIdx, col: scoreColIdx });
-                                  onSetDailyScore(
-                                    day.iso,
-                                    isSelected ? null : scoreVal,
+                      if (topic.type === "binary") {
+                        const status = entry?.status ?? "empty";
+                        return (
+                          <td
+                            key={topic.id}
+                            onMouseEnter={() => onGuideSection("columns")}
+                            className="h-[30px] border-b border-r border-hairline p-0 align-middle"
+                          >
+                            <button
+                              ref={(el) => {
+                                cellBtnRefs.current[`${rowIdx}:${colIdx}`] = el;
+                              }}
+                              type="button"
+                              data-matrix-cell="true"
+                              aria-label={`${topic.name} on ${item.key}: ${
+                                status === "done"
+                                  ? "done"
+                                  : status === "skipped"
+                                    ? "grace day skipped"
+                                    : "empty"
+                              }`}
+                              onClick={() => {
+                                onSelectActiveDay(item.key);
+                                onFocusCell({ row: rowIdx, col: colIdx });
+                                onCycleBinary(topic.id, item.key);
+                              }}
+                              onFocus={() => {
+                                onFocusCell({ row: rowIdx, col: colIdx });
+                                onSelectActiveDay(item.key);
+                                onGuideSection("columns");
+                              }}
+                              className={`flex h-[29px] w-full items-center justify-center font-mono text-[12px] font-bold transition-colors cursor-pointer ${
+                                status === "done"
+                                  ? "bg-accent-soft text-accent-text hover:opacity-90"
+                                  : status === "skipped"
+                                    ? "bg-surface-subtle text-muted hover:bg-surface-hover"
+                                    : "text-transparent hover:bg-surface-hover hover:text-muted/45"
+                              } ${isFocused ? "matrix-cell-focused" : ""}`}
+                            >
+                              {status === "done"
+                                ? "X"
+                                : status === "skipped"
+                                  ? "–"
+                                  : "·"}
+                            </button>
+                          </td>
+                        );
+                      }
+
+                      // Numeric Target or Rating Scale (0–5)
+                      const isSkipped = entry?.status === "skipped";
+                      const numVal = entry?.numeric_value ?? null;
+                      const target = topic.target_value || 1;
+                      const pctFill =
+                        numVal !== null && numVal > 0
+                          ? Math.min(100, Math.round((numVal / target) * 100))
+                          : 0;
+                      const metTarget = numVal !== null && numVal >= target;
+
+                      return (
+                        <td
+                          key={topic.id}
+                          onMouseEnter={() => onGuideSection("columns")}
+                          className="relative h-[30px] border-b border-r border-hairline p-0 align-middle"
+                        >
+                          {isEditing ? (
+                            <input
+                              ref={inlineInputRef}
+                              type="number"
+                              step={topic.type === "score" ? "1" : "any"}
+                              min="0"
+                              max={topic.type === "score" ? "5" : undefined}
+                              aria-label={`${topic.name} value for ${item.key}`}
+                              value={inlineDraft}
+                              onChange={(e) => setInlineDraft(e.target.value)}
+                              onBlur={() =>
+                                commitInlineEdit({ row: rowIdx, col: colIdx }, 0)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  commitInlineEdit({ row: rowIdx, col: colIdx }, 1);
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  onStartEditing(null);
+                                  window.requestAnimationFrame(() =>
+                                    cellBtnRefs.current[`${rowIdx}:${colIdx}`]?.focus(),
                                   );
-                                }}
-                                className="group/dot relative flex h-full w-full items-center justify-center focus:outline-none cursor-pointer"
-                              >
-                                {/* Subtle vertical hairline column guide */}
+                                } else if (e.key.toLowerCase() === "s") {
+                                  e.preventDefault();
+                                  onToggleGrace(topic.id, item.key);
+                                  onStartEditing(null);
+                                  window.requestAnimationFrame(() =>
+                                    cellBtnRefs.current[`${rowIdx}:${colIdx}`]?.focus(),
+                                  );
+                                }
+                              }}
+                              className="no-spinners h-[29px] w-full bg-surface px-1 text-center font-mono text-[11px] font-semibold text-sage-text tabular-nums outline-2 -outline-offset-2 outline-accent"
+                            />
+                          ) : (
+                            <button
+                              ref={(el) => {
+                                cellBtnRefs.current[`${rowIdx}:${colIdx}`] = el;
+                              }}
+                              type="button"
+                              data-matrix-cell="true"
+                              aria-label={`${topic.name} on ${item.key}: ${
+                                isSkipped
+                                  ? "grace day skipped"
+                                  : numVal !== null
+                                    ? `${numVal}${topic.unit ? ` ${topic.unit}` : ""}`
+                                    : "empty"
+                              }`}
+                              onClick={() => {
+                                onSelectActiveDay(item.key);
+                                onGuideSection("columns");
+                                beginEditNumeric(rowIdx, colIdx, topic, item.key);
+                              }}
+                              onFocus={() => {
+                                onFocusCell({ row: rowIdx, col: colIdx });
+                                onSelectActiveDay(item.key);
+                                onGuideSection("columns");
+                              }}
+                              className={`relative flex h-[29px] w-full flex-col items-center justify-center overflow-hidden font-mono text-[11px] tabular-nums transition-colors hover:bg-surface-hover cursor-text ${
+                                isSkipped
+                                  ? "bg-surface-subtle font-bold text-muted"
+                                  : metTarget
+                                    ? "bg-sage-soft font-semibold text-sage-text"
+                                    : numVal !== null && numVal > 0
+                                      ? "text-ink"
+                                      : "text-muted/45"
+                              } ${isFocused ? "matrix-cell-focused" : ""}`}
+                            >
+                              <span className="relative z-[1] leading-none">
+                                {isSkipped
+                                  ? "–"
+                                  : numVal !== null
+                                    ? topic.type === "score"
+                                      ? numVal
+                                      : Number.isInteger(numVal)
+                                        ? numVal
+                                        : numVal.toFixed(1)
+                                    : "·"}
+                              </span>
+                              {!isSkipped && pctFill > 0 && (
                                 <span
                                   aria-hidden="true"
-                                  className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-hairline/55"
+                                  className="absolute bottom-0 left-0 h-[2px] transition-all"
+                                  style={{
+                                    width: `${pctFill}%`,
+                                    backgroundColor: metTarget
+                                      ? "var(--sage)"
+                                      : "var(--accent)",
+                                    opacity: metTarget ? 0.95 : 0.7,
+                                  }}
                                 />
-                                {isSelected ? (
-                                  <span
-                                    aria-hidden="true"
-                                    className="relative z-[3] h-2.5 w-2.5 rounded-full bg-sage ring-2 ring-surface"
-                                  />
-                                ) : (
-                                  <span
-                                    aria-hidden="true"
-                                    className="relative z-[3] h-1.5 w-1.5 rounded-full bg-transparent transition-colors group-hover/dot:bg-sage/45"
-                                  />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                              )}
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })}
 
-            {/* Continuous Vertical SVG Line Graph connecting plotted 0–5 dots */}
-            {svgMetrics.points.length >= 2 && (
-              <svg
-                aria-hidden="true"
-                width={svgMetrics.width}
-                height={svgMetrics.height}
-                viewBox={`0 0 ${svgMetrics.width} ${svgMetrics.height}`}
-                className="pointer-events-none absolute z-[1]"
-                style={{
-                  top: svgMetrics.top,
-                  left: svgMetrics.left,
-                }}
-              >
-                <polyline
-                  fill="none"
-                  stroke="var(--sage)"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={0.9}
-                  points={polylinePoints}
-                />
-              </svg>
-            )}
-          </div>
-        )}
+                    {/* Spacer cell aligned under "+ Add Col" */}
+                    <td
+                      aria-hidden="true"
+                      className="h-[30px] border-b border-r border-hairline bg-surface-subtle/20 p-0"
+                    />
+
+                    {/* 0–5 Daily Score Dot Plot Cell */}
+                    <td
+                      ref={(el) => {
+                        plotTdRefs.current[rowIdx] = el;
+                      }}
+                      onMouseEnter={() => onGuideSection("dotplot")}
+                      style={{ width: PLOT_WIDTH, minWidth: PLOT_WIDTH }}
+                      className={`relative h-[30px] border-b border-hairline p-0 align-middle ${
+                        focusedCell?.row === rowIdx && focusedCell.col === scoreColIdx
+                          ? "matrix-cell-focused"
+                          : ""
+                      }`}
+                    >
+                      <div className="relative z-[2] grid h-[29px] w-full grid-cols-6">
+                        {SCORE_VALUES.map((scoreVal) => {
+                          const isSelected = dailyScore === scoreVal;
+                          return (
+                            <button
+                              key={scoreVal}
+                              ref={
+                                scoreVal === 0
+                                  ? (el) => {
+                                      cellBtnRefs.current[`${rowIdx}:${scoreColIdx}`] = el;
+                                    }
+                                  : undefined
+                              }
+                              type="button"
+                              tabIndex={scoreVal === 0 ? 0 : -1}
+                              aria-label={`Daily score ${scoreVal} of 5 for ${item.key}`}
+                              aria-pressed={isSelected}
+                              onFocus={() => {
+                                onFocusCell({ row: rowIdx, col: scoreColIdx });
+                                onSelectActiveDay(item.key);
+                                onGuideSection("dotplot");
+                              }}
+                              onClick={() => {
+                                onSelectActiveDay(item.key);
+                                onFocusCell({ row: rowIdx, col: scoreColIdx });
+                                onSetDailyScore(
+                                  item.key,
+                                  isSelected ? null : scoreVal,
+                                );
+                              }}
+                              className="group/dot relative flex h-full w-full items-center justify-center focus:outline-none cursor-pointer"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-hairline/55"
+                              />
+                              {isSelected ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="relative z-[3] h-2.5 w-2.5 rounded-full bg-sage ring-2 ring-surface"
+                                />
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="relative z-[3] h-1.5 w-1.5 rounded-full bg-transparent transition-colors group-hover/dot:bg-sage/45"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {/* Continuous Vertical SVG Line Graph connecting plotted 0–5 dots */}
+          {svgMetrics.points.length >= 2 && (
+            <svg
+              aria-hidden="true"
+              width={svgMetrics.width}
+              height={svgMetrics.height}
+              viewBox={`0 0 ${svgMetrics.width} ${svgMetrics.height}`}
+              className="pointer-events-none absolute z-[1]"
+              style={{
+                top: svgMetrics.top,
+                left: svgMetrics.left,
+              }}
+            >
+              <polyline
+                fill="none"
+                stroke="var(--sage)"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.9}
+                points={polylinePoints}
+              />
+            </svg>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom "+ Add Row / + N Rows" Bar */}
+      <div
+        onMouseEnter={() => onGuideSection("custom_rows")}
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface-subtle px-3 py-1.5"
+      >
+        <div className="flex items-center gap-1.5 font-mono text-[10.5px] text-muted-text">
+          <span className="font-semibold uppercase tracking-wider">Add Rows</span>
+          <SectionHelpTip sectionId="custom_rows" onInspect={onGuideSection} />
+          <span className="hidden text-muted-subtle sm:inline">
+            ({customRows.length} custom added)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            type="text"
+            aria-label="Custom row label prefix"
+            value={rowPrefixInput}
+            onChange={(e) => setRowPrefixInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleAddRows();
+            }}
+            placeholder="Row label (optional)"
+            className="h-7 w-36 rounded border border-hairline-strong bg-surface px-2 text-[11px] text-ink placeholder:text-muted/70"
+          />
+          <label className="inline-flex items-center gap-1 font-mono text-[10.5px] text-muted-subtle">
+            <span>N:</span>
+            <input
+              type="number"
+              min="1"
+              max="50"
+              aria-label="Number of custom rows to add"
+              value={rowCountInput}
+              onChange={(e) => setRowCountInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleAddRows();
+              }}
+              className="no-spinners h-7 w-12 rounded border border-hairline-strong bg-surface px-1 text-center font-mono text-[11px] font-semibold text-sage-text"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={handleAddRows}
+            className="inline-flex h-7 items-center gap-1 rounded border border-sage/50 bg-sage-soft px-2.5 font-mono text-[10.5px] font-semibold text-sage-text hover:opacity-90 cursor-pointer"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            <span>
+              Add {Math.max(1, Number.parseInt(rowCountInput, 10) || 1) > 1 ? `${Math.min(50, Number.parseInt(rowCountInput, 10) || 1)} Rows` : "Row"}
+            </span>
+          </button>
+        </div>
       </div>
     </section>
   );

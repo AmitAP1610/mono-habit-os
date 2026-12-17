@@ -1,8 +1,10 @@
-import type { HabitStoreData } from "@/types/habit";
-import { createSeedData, SEED_VERSION } from "@/lib/seed";
+import type { CustomRow, HabitStoreData } from "@/types/habit";
+import { createEmptyStoreData, SEED_VERSION } from "@/lib/seed";
 
-export const STORAGE_KEY = "mono-habit-os-data-v1";
+// v2 defaults to a completely blank tracker (users add their own columns & rows)
+export const STORAGE_KEY = "mono-habit-os-data-v2";
 export const THEME_STORAGE_KEY = "mono-theme";
+export const GUIDE_STORAGE_KEY = "mono-guide-enabled";
 
 /** UUID generator safe inside event handlers (never call during SSR render). */
 export function makeUuid(): string {
@@ -18,21 +20,21 @@ export function makeUuid(): string {
 
 export function loadStoreFromLocalStorage(): HabitStoreData {
   if (typeof window === "undefined") {
-    return createSeedData();
+    return createEmptyStoreData();
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      const seeded = createSeedData();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
+      const blank = createEmptyStoreData();
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(blank));
+      return blank;
     }
     const parsed = JSON.parse(raw) as unknown;
     const validated = validateBackupPayload(parsed);
     if (validated.ok) return validated.data;
-    return createSeedData();
+    return createEmptyStoreData();
   } catch {
-    return createSeedData();
+    return createEmptyStoreData();
   }
 }
 
@@ -75,11 +77,23 @@ export function validateBackupPayload(
     }
   }
 
+  const customRows: CustomRow[] = Array.isArray(obj.customRows)
+    ? obj.customRows.filter(
+        (r): r is CustomRow =>
+          Boolean(r) &&
+          typeof r.id === "string" &&
+          typeof r.month_key === "string" &&
+          typeof r.label === "string" &&
+          typeof r.sort_order === "number",
+      )
+    : [];
+
   return {
     ok: true,
     data: {
       version: typeof obj.version === "number" ? obj.version : SEED_VERSION,
       topics: obj.topics,
+      customRows,
       dailyLogs: obj.dailyLogs,
       topicEntries: obj.topicEntries,
       monthNotes: obj.monthNotes,
@@ -88,7 +102,11 @@ export function validateBackupPayload(
           typeof obj.settings?.target_weight_kg === "number" &&
           obj.settings.target_weight_kg > 0
             ? obj.settings.target_weight_kg
-            : 72.0,
+            : 70.0,
+        show_weight_column:
+          typeof obj.settings?.show_weight_column === "boolean"
+            ? obj.settings.show_weight_column
+            : true,
       },
       lastSyncedAt: typeof obj.lastSyncedAt === "string" ? obj.lastSyncedAt : null,
       syncSource: obj.syncSource === "supabase" ? "supabase" : "local",

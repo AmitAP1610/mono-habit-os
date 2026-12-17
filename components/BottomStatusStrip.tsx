@@ -1,7 +1,9 @@
 "use client";
 
 import { Flame, Trophy, Cloud, HardDrive } from "lucide-react";
+import type { GuideSectionId } from "@/types/habit";
 import { formatTimeShort } from "@/lib/date";
+import { SectionHelpTip } from "@/components/SectionHelpTip";
 
 interface BottomStatusStripProps {
   overallPct: number;
@@ -11,6 +13,7 @@ interface BottomStatusStripProps {
   syncSource: "local" | "supabase";
   insightText: string;
   onOpenSyncDialog: () => void;
+  onGuideSection: (id: GuideSectionId) => void;
 }
 
 export function BottomStatusStrip({
@@ -21,6 +24,7 @@ export function BottomStatusStrip({
   syncSource,
   insightText,
   onOpenSyncDialog,
+  onGuideSection,
 }: BottomStatusStripProps) {
   const radius = 10;
   const circumference = 2 * Math.PI * radius;
@@ -28,7 +32,10 @@ export function BottomStatusStrip({
   const strokeDashoffset = circumference - (clamped / 100) * circumference;
 
   return (
-    <footer className="flex h-11 shrink-0 items-center justify-between gap-3 border-t border-hairline bg-surface px-3 md:px-4">
+    <footer
+      onMouseEnter={() => onGuideSection("status")}
+      className="flex h-11 shrink-0 items-center justify-between gap-3 border-t border-hairline bg-surface px-3 md:px-4"
+    >
       {/* Left metrics cluster */}
       <div className="flex min-w-0 items-center gap-3 md:gap-4">
         {/* Mini Completion Donut/Ring */}
@@ -104,6 +111,11 @@ export function BottomStatusStrip({
         >
           {insightText}
         </p>
+        <SectionHelpTip
+          sectionId="status"
+          onInspect={onGuideSection}
+          className="hidden md:inline-flex"
+        />
       </div>
 
       {/* Right cluster: Shortcuts hint + Last Synced */}

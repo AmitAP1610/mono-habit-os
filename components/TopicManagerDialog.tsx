@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -47,6 +48,7 @@ interface TopicManagerDialogProps {
   onReorderTopic: (id: string, direction: "up" | "down") => void;
   onArchiveTopic: (id: string, archivedAt: string) => void;
   onRestoreTopic: (id: string) => void;
+  onDeleteTopic: (id: string) => void;
   onBulkImportTopics: (rows: ParsedCsvTopicRow[], activeFrom: string) => number;
 }
 
@@ -82,6 +84,7 @@ export function TopicManagerDialog({
   onReorderTopic,
   onArchiveTopic,
   onRestoreTopic,
+  onDeleteTopic,
   onBulkImportTopics,
 }: TopicManagerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -89,6 +92,7 @@ export function TopicManagerDialog({
   const [showArchived, setShowArchived] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [archivePromptId, setArchivePromptId] = useState<string | null>(null);
+  const [deletePromptId, setDeletePromptId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
     name: string;
     category: string;
@@ -106,6 +110,7 @@ export function TopicManagerDialog({
   const [newTarget, setNewTarget] = useState("1");
   const [newUnit, setNewUnit] = useState("");
   const [newColor, setNewColor] = useState<string>(TOPIC_COLORS[0]);
+  const [newCount, setNewCount] = useState("1");
   const [customActiveFrom, setCustomActiveFrom] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const newActiveFrom = customActiveFrom ?? getFirstDayOfMonth(monthKey);
@@ -212,19 +217,23 @@ export function TopicManagerDialog({
             ? 4
             : 1;
 
-    onAddTopic({
-      name: trimmed,
-      category: newCategory.trim() || "General",
-      type: newType,
-      target_value: safeTarget,
-      unit: newType === "binary" ? "" : newUnit.trim() || (newType === "score" ? "/5" : ""),
-      color: newColor,
-      active_from: newActiveFrom || getFirstDayOfMonth(monthKey),
-      archived_at: null,
-    });
+    const count = Math.min(30, Math.max(1, Number.parseInt(newCount, 10) || 1));
+    for (let i = 1; i <= count; i++) {
+      onAddTopic({
+        name: count === 1 ? trimmed : `${trimmed} ${i}`,
+        category: newCategory.trim() || "General",
+        type: newType,
+        target_value: safeTarget,
+        unit: newType === "binary" ? "" : newUnit.trim() || (newType === "score" ? "/5" : ""),
+        color: newColor,
+        active_from: newActiveFrom || getFirstDayOfMonth(monthKey),
+        archived_at: null,
+      });
+    }
     setNewName("");
     setNewTarget(newType === "score" ? "4" : "1");
     setNewUnit("");
+    setNewCount("1");
     setCustomActiveFrom(null);
     setAddError(null);
     setTab("manage");
@@ -518,14 +527,54 @@ export function TopicManagerDialog({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                setArchivePromptId(isArchivePrompt ? null : topic.id)
-                              }
+                              onClick={() => {
+                                setDeletePromptId(null);
+                                setArchivePromptId(isArchivePrompt ? null : topic.id);
+                              }}
                               aria-label={`Archive ${topic.name}`}
                               title="Archive (preserves past months)"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded border border-hairline bg-surface text-muted-text hover:bg-danger-soft hover:text-danger cursor-pointer"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded border border-hairline bg-surface text-muted-text hover:bg-accent-soft hover:text-accent-text cursor-pointer"
                             >
                               <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setArchivePromptId(null);
+                                setDeletePromptId(deletePromptId === topic.id ? null : topic.id);
+                              }}
+                              aria-label={`Delete ${topic.name}`}
+                              title="Delete permanently"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded border border-hairline bg-surface text-muted-text hover:bg-danger-soft hover:text-danger cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {deletePromptId === topic.id && !isEditing && (
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-danger/35 bg-danger-soft px-2.5 py-2 text-[11px]">
+                          <span className="text-ink">
+                            Permanently delete <strong>{topic.name}</strong> and its logged cells?
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setDeletePromptId(null)}
+                              className="rounded border border-hairline bg-surface px-2 py-1 text-[10.5px] font-medium text-ink hover:bg-surface-hover cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteTopic(topic.id);
+                                setDeletePromptId(null);
+                              }}
+                              className="rounded bg-danger px-2 py-1 text-[10.5px] font-medium text-white hover:opacity-90 cursor-pointer"
+                            >
+                              Delete
                             </button>
                           </div>
                         </div>
@@ -714,7 +763,7 @@ export function TopicManagerDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
                 <label
                   htmlFor="new-topic-target"
@@ -768,6 +817,24 @@ export function TopicManagerDialog({
                   className="w-full rounded-md border border-hairline-strong bg-canvas px-2.5 py-2 text-xs text-ink focus:bg-surface"
                 />
               </div>
+
+              <div>
+                <label
+                  htmlFor="new-topic-count"
+                  className="mb-1 block font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-text"
+                >
+                  Count (N)
+                </label>
+                <input
+                  id="new-topic-count"
+                  type="number"
+                  min="1"
+                  max="30"
+                  value={newCount}
+                  onChange={(e) => setNewCount(e.target.value)}
+                  className="w-full rounded-md border border-hairline-strong bg-canvas px-2.5 py-2 font-mono text-xs font-semibold text-accent-text focus:bg-surface"
+                />
+              </div>
             </div>
 
             <div>
@@ -811,7 +878,7 @@ export function TopicManagerDialog({
                 className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Topic
+                Add {Math.max(1, Number.parseInt(newCount, 10) || 1) > 1 ? `${Math.min(30, Number.parseInt(newCount, 10) || 1)} Topics` : "Topic"}
               </button>
             </div>
           </form>

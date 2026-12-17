@@ -203,8 +203,9 @@ export async function pullStoreFromSupabase(
   return {
     ok: true,
     data: {
-      version: 1,
+      version: 2,
       topics,
+      customRows: [],
       dailyLogs,
       topicEntries,
       monthNotes,
