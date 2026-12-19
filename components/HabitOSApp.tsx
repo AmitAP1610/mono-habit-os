@@ -92,6 +92,7 @@ export function HabitOSApp() {
   const [monthKey, setMonthKey] = useState<string>(DEFAULT_MONTH);
   const [todayIso, setTodayIso] = useState<string>(DEFAULT_TODAY);
   const [mobileDateIso, setMobileDateIso] = useState<string>(DEFAULT_TODAY);
+  const [mobileView, setMobileView] = useState<"today" | "matrix" | "journal">("today");
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [guideEnabled, setGuideEnabled] = useState<boolean>(true);
   const [activeGuideSection, setActiveGuideSection] = useState<GuideSectionId>("overview");
@@ -1038,7 +1039,7 @@ export function HabitOSApp() {
   const mobileMonthNote = data.monthNotes[mobileMonthKey] ?? currentMonthNote;
 
   return (
-    <div className="grid-paper flex h-dvh w-full flex-col overflow-hidden bg-canvas text-ink">
+    <div className="grid-paper flex min-h-dvh w-full flex-col bg-canvas text-ink md:h-dvh md:overflow-hidden">
       {/* Persistent Top Bar */}
       <TopBar
         monthLabel={monthLabel}
@@ -1133,33 +1134,114 @@ export function HabitOSApp() {
         />
       </main>
 
-      {/* Mobile Fallback (< 768px): Single-Card "Today Only" Quick-Log View */}
+      {/* Mobile View (< 768px): Today Card + Matrix + Journal Switcher */}
       <div
         onMouseEnter={() => setActiveGuideSection("mobile")}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden"
+        className="flex min-h-0 flex-1 flex-col md:hidden"
       >
-        <MobileTodayCard
-          selectedIso={mobileDateIso}
-          todayIso={todayIso}
-          topics={data.topics}
-          dailyLog={data.dailyLogs[mobileDateIso]}
-          topicEntries={data.topicEntries}
-          monthNote={mobileMonthNote}
-          overallPct={analytics.overallPct}
-          currentStreak={analytics.currentStreak}
-          onSelectDate={(iso) => {
-            setMobileDateIso(iso);
-            const mk = iso.slice(0, 7);
-            if (mk !== monthKey) setMonthKey(mk);
-          }}
-          onSaveMoment={handleSaveMoment}
-          onSetWeight={handleSetWeight}
-          onSetDailyScore={handleSetDailyScore}
-          onCycleBinary={handleCycleBinary}
-          onToggleGrace={handleToggleGrace}
-          onSetNumeric={handleSetNumeric}
-          onSaveMonthNote={handleSaveMonthNote}
-        />
+        <div className="flex items-center gap-1 border-b border-hairline bg-surface px-3 py-2">
+          {(
+            [
+              { id: "today", label: "Today" },
+              { id: "matrix", label: "Matrix" },
+              { id: "journal", label: "Journal" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMobileView(tab.id)}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                mobileView === tab.id
+                  ? "bg-accent text-white"
+                  : "bg-canvas text-muted-text hover:text-ink"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {mobileView === "today" && (
+          <MobileTodayCard
+            selectedIso={mobileDateIso}
+            todayIso={todayIso}
+            topics={data.topics}
+            dailyLog={data.dailyLogs[mobileDateIso]}
+            topicEntries={data.topicEntries}
+            monthNote={mobileMonthNote}
+            overallPct={analytics.overallPct}
+            currentStreak={analytics.currentStreak}
+            onSelectDate={(iso) => {
+              setMobileDateIso(iso);
+              const mk = iso.slice(0, 7);
+              if (mk !== monthKey) setMonthKey(mk);
+            }}
+            onSaveMoment={handleSaveMoment}
+            onSetWeight={handleSetWeight}
+            onSetDailyScore={handleSetDailyScore}
+            onCycleBinary={handleCycleBinary}
+            onToggleGrace={handleToggleGrace}
+            onSetNumeric={handleSetNumeric}
+            onSaveMonthNote={handleSaveMonthNote}
+          />
+        )}
+
+        {mobileView === "matrix" && (
+          <div className="flex-1 overflow-x-auto">
+            <TrackingMatrix
+              monthKey={monthKey}
+              days={days}
+              customRows={monthCustomRows}
+              showWeightColumn={showWeightColumn}
+              todayIso={todayIso}
+              activeTopics={activeTopics}
+              topicCompletionById={analytics.topicCompletionById}
+              dailyLogs={data.dailyLogs}
+              topicEntries={data.topicEntries}
+              focusedCell={focusedCell}
+              activeRowIso={activeRowIso}
+              jumpNonce={jumpNonce}
+              editingCell={editingCell}
+              onFocusCell={setFocusedCell}
+              onStartEditing={setEditingCell}
+              onSelectActiveDay={setActiveRowIso}
+              onCycleBinary={handleCycleBinary}
+              onToggleGrace={handleToggleGrace}
+              onSetNumeric={handleSetNumeric}
+              onSetWeight={handleSetWeight}
+              onSetDailyScore={handleSetDailyScore}
+              onOpenTopics={() => setTopicModalOpen(true)}
+              onAddQuickColumns={handleAddQuickColumns}
+              onToggleWeightColumn={handleToggleWeightColumn}
+              onAddCustomRows={handleAddCustomRows}
+              onRenameCustomRow={handleRenameCustomRow}
+              onDeleteCustomRow={handleDeleteCustomRow}
+              onDeleteTopic={handleDeleteTopic}
+              onHideDayRow={handleHideDayRow}
+              hiddenDaysCount={hiddenDaysCount}
+              onRestoreHiddenDays={handleRestoreHiddenDays}
+              onGuideSection={setActiveGuideSection}
+            />
+          </div>
+        )}
+
+        {mobileView === "journal" && (
+          <LeftJournalPane
+            monthKey={monthKey}
+            days={days}
+            customRows={monthCustomRows}
+            todayIso={todayIso}
+            activeRowIso={activeRowIso}
+            jumpNonce={jumpNonce}
+            dailyLogs={data.dailyLogs}
+            monthNote={currentMonthNote}
+            onSelectActiveDay={setActiveRowIso}
+            onSaveMoment={handleSaveMoment}
+            onSaveMonthNote={handleSaveMonthNote}
+            onGuideSection={setActiveGuideSection}
+          />
+        )}
       </div>
 
       {/* Pinned Bottom Strip */}
