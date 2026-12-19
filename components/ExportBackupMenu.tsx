@@ -97,7 +97,7 @@ export function ExportBackupMenu({
           id={menuId}
           role="menu"
           aria-label="Export and backup actions"
-          className="absolute right-0 top-[calc(100%+6px)] z-50 w-72 rounded-lg border border-hairline bg-surface p-2 shadow-lg"
+          className="fixed inset-x-3 top-28 z-50 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-lg border border-hairline bg-surface p-2 shadow-lg md:absolute md:inset-x-auto md:right-0 md:top-[calc(100%+6px)] md:max-h-none md:w-72 md:overflow-visible"
         >
           <div className="px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-subtle">
             Export &amp; Restore

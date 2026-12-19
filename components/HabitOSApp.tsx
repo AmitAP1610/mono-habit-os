@@ -1039,7 +1039,7 @@ export function HabitOSApp() {
   const mobileMonthNote = data.monthNotes[mobileMonthKey] ?? currentMonthNote;
 
   return (
-    <div className="grid-paper flex min-h-dvh w-full flex-col bg-canvas text-ink md:h-dvh md:overflow-hidden">
+    <div className="grid-paper flex h-dvh w-full flex-col overflow-hidden bg-canvas text-ink">
       {/* Persistent Top Bar */}
       <TopBar
         monthLabel={monthLabel}
@@ -1137,7 +1137,7 @@ export function HabitOSApp() {
       {/* Mobile View (< 768px): Today Card + Matrix + Journal Switcher */}
       <div
         onMouseEnter={() => setActiveGuideSection("mobile")}
-        className="flex min-h-0 flex-1 flex-col md:hidden"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden"
       >
         <div className="flex items-center gap-1 border-b border-hairline bg-surface px-3 py-2">
           {(
@@ -1188,7 +1188,7 @@ export function HabitOSApp() {
         )}
 
         {mobileView === "matrix" && (
-          <div className="flex h-[calc(100dvh-11rem)] min-h-[360px] flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <TrackingMatrix
               monthKey={monthKey}
               days={days}
@@ -1227,7 +1227,7 @@ export function HabitOSApp() {
         )}
 
         {mobileView === "journal" && (
-          <div className="flex h-[calc(100dvh-11rem)] min-h-[360px] flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <LeftJournalPane
               monthKey={monthKey}
               days={days}
