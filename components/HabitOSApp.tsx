@@ -1188,7 +1188,7 @@ export function HabitOSApp() {
         )}
 
         {mobileView === "matrix" && (
-          <div className="h-[calc(100dvh-11rem)] min-h-[360px] flex-1 overflow-auto touch-pan-x touch-pan-y">
+          <div className="flex h-[calc(100dvh-11rem)] min-h-[360px] flex-col overflow-hidden">
             <TrackingMatrix
               monthKey={monthKey}
               days={days}
@@ -1227,7 +1227,7 @@ export function HabitOSApp() {
         )}
 
         {mobileView === "journal" && (
-          <div className="h-[calc(100dvh-11rem)] min-h-[360px] flex-1 overflow-y-auto touch-pan-y">
+          <div className="flex h-[calc(100dvh-11rem)] min-h-[360px] flex-col overflow-hidden">
             <LeftJournalPane
               monthKey={monthKey}
               days={days}
