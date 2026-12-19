@@ -637,7 +637,7 @@ export function TrackingMatrix({
         role="region"
         aria-label="Monthly habit matrix"
         tabIndex={0}
-        className="journal-scroll min-h-0 flex-1 overflow-auto focus:outline-none"
+        className="journal-scroll min-h-0 flex-1 overflow-auto touch-pan-x touch-pan-y focus:outline-none"
       >
         <div data-matrix-stage className="relative w-max min-w-full">
           <table className="w-full border-separate border-spacing-0 text-sm">
