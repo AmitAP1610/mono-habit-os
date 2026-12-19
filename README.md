@@ -1,6 +1,7 @@
 # MONO // Habit & Life OS
 
-**Live App:** https://mono-habit-os.vercel.app/
+**Live App:** https://mono-habit-os.vercel.app/  
+**Project Report (PDF):** [MONO_Habit_Life_OS_Project_Report.pdf](docs/MONO_Habit_Life_OS_Project_Report.pdf)
 
 A clean, distraction-free **5mm grid-paper Habit & Life OS** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Recharts**, and **Supabase**.
 
