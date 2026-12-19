@@ -16,11 +16,21 @@ export const metadata: Metadata = {
   title: "MONO // Habit & Life OS",
   description:
     "Calm, 5mm grid-paper digital bullet journal, habit matrix, and daily reflection OS with multi-user accounts and Supabase cloud sync.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "MONO",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F8F7F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#141518" },
+  ],
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("mono-theme");var resolved=(t==="dark"||t==="light")?t:"light";document.documentElement.setAttribute("data-theme",resolved);var m=document.querySelector('meta[name="color-scheme"]');if(m){m.setAttribute("content",resolved);}}catch(e){}})();`;
