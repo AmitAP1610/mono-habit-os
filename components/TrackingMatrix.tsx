@@ -30,6 +30,69 @@ const DOT_COL_WIDTH = 26;
 const PLOT_WIDTH = DOT_COL_WIDTH * 6; // 156px
 const DEFAULT_ROW_HEIGHT = 34;
 
+/**
+ * Splits long vertical column names into balanced lines (max ~14 chars each)
+ * so every word stays visible without overlapping indicator dots or making
+ * the sticky header row overly tall.
+ */
+function splitVerticalLabel(name: string, maxChars = 14): string[] {
+  const cleaned = name.trim().replace(/\s+/g, " ");
+  if (!cleaned) return [""];
+  if (cleaned.length <= maxChars) return [cleaned];
+
+  const words = cleaned.split(" ");
+  if (words.length === 1) {
+    const chunks: string[] = [];
+    for (let i = 0; i < cleaned.length; i += maxChars) {
+      chunks.push(cleaned.slice(i, i + maxChars));
+    }
+    return chunks;
+  }
+
+  if (cleaned.length <= maxChars * 2 + 1) {
+    let bestIdx = 1;
+    let bestMax = Number.POSITIVE_INFINITY;
+    for (let i = 1; i < words.length; i++) {
+      const leftLen = words.slice(0, i).join(" ").length;
+      const rightLen = words.slice(i).join(" ").length;
+      const worst = Math.max(leftLen, rightLen);
+      if (worst < bestMax) {
+        bestMax = worst;
+        bestIdx = i;
+      }
+    }
+    if (bestMax <= maxChars + 2) {
+      return [
+        words.slice(0, bestIdx).join(" "),
+        words.slice(bestIdx).join(" "),
+      ];
+    }
+  }
+
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxChars) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+
+  return lines.flatMap((line) => {
+    if (line.length <= maxChars + 4 || line.includes(" ")) return [line];
+    const chunks: string[] = [];
+    for (let i = 0; i < line.length; i += maxChars) {
+      chunks.push(line.slice(i, i + maxChars));
+    }
+    return chunks;
+  });
+}
+
 interface MatrixRowItem {
   key: string;
   isCustom: boolean;
@@ -532,7 +595,7 @@ export function TrackingMatrix({
               onClick={() => handleScrollMatrix("up")}
               disabled={!scrollState.canScrollUp}
               aria-label="Scroll up"
-              title="Scroll up to column headings"
+              title="Scroll rows up"
               className="inline-flex h-8 w-8 items-center justify-center border-r border-hairline text-muted-text transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
             >
               <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -542,7 +605,7 @@ export function TrackingMatrix({
               onClick={() => handleScrollMatrix("down")}
               disabled={!scrollState.canScrollDown}
               aria-label="Scroll down"
-              title="Scroll down to lower rows"
+              title="Scroll rows down"
               className="inline-flex h-8 w-8 items-center justify-center text-muted-text transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
             >
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
@@ -749,12 +812,12 @@ export function TrackingMatrix({
               Daily tracking matrix for {monthKey}
             </caption>
 
-            <thead className="bg-surface">
-              <tr className="h-[184px]">
+            <thead className="sticky top-0 z-20 bg-surface">
+              <tr className="h-[168px]">
                 {/* Sticky Day Corner */}
                 <th
                   scope="col"
-                  className="sticky left-0 z-20 w-16 min-w-16 border-b border-r border-hairline bg-surface-subtle px-2 pb-2.5 text-left align-bottom text-xs font-semibold uppercase tracking-wider text-muted-text"
+                  className="sticky left-0 z-30 w-16 min-w-16 border-b border-r border-hairline bg-surface-subtle px-2 pb-2.5 text-left align-bottom text-xs font-semibold uppercase tracking-wider text-muted-text"
                 >
                   Day
                 </th>
@@ -827,12 +890,21 @@ export function TrackingMatrix({
                           }`}
                           aria-hidden="true"
                         />
+                        <span className="sr-only">{topic.name}</span>
                         <span
-                          className={`vertical-header shrink-0 text-[12px] font-medium uppercase tracking-normal leading-none ${
+                          aria-hidden="true"
+                          className={`flex shrink-0 flex-row items-end justify-center gap-0.5 text-[12px] font-medium uppercase tracking-normal leading-none ${
                             isArchived ? "italic text-muted-subtle" : "text-ink"
                           }`}
                         >
-                          {topic.name}
+                          {splitVerticalLabel(topic.name).map((line, lineIdx) => (
+                            <span
+                              key={lineIdx}
+                              className="vertical-header shrink-0"
+                            >
+                              {line}
+                            </span>
+                          ))}
                         </span>
                         <span className="shrink-0 font-mono text-[11px] font-medium leading-none text-muted-subtle tabular-nums">
                           {topic.type === "numeric"
