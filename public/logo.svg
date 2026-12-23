@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="190 190 620 620" role="img" aria-label="mono-habit-os logo">
+  <rect x="190" y="190" width="620" height="620" rx="96" fill="#1f2b3b"/>
+  <g fill="none" stroke="#ced5e0" stroke-width="20" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M 309 367 H 259 V 633 H 309"/>
+    <path d="M 691 367 H 741 V 633 H 691"/>
+  </g>
+  <polygon points="405,416 470,416 376,584 311,584" fill="#ced5e0"/>
+  <polygon points="514,416 579,416 485,584 420,584" fill="#ced5e0"/>
+  <polygon points="623,416 688,416 594,584 529,584" fill="#edb402"/>
+</svg>

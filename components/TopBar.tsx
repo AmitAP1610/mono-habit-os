@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect } from "react";
+import Image from "next/image";
 import {
   BarChart3,
   CalendarDays,
@@ -83,12 +84,15 @@ export function TopBar({
     <header className="flex h-auto min-h-14 shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-hairline bg-surface px-3.5 py-2 md:h-14 md:flex-nowrap md:px-4 md:py-0">
       {/* Left: Brand Title */}
       <div className="flex min-w-0 items-center gap-2.5">
-        <span
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-accent/40 bg-accent-soft font-mono text-sm font-bold text-accent-text"
-          aria-hidden="true"
-        >
-          M
-        </span>
+        <Image
+          src="/logo.svg"
+          alt=""
+          width={28}
+          height={28}
+          priority
+          unoptimized
+          className="h-7 w-7 shrink-0 rounded-md"
+        />
         <h1 className="truncate text-base font-semibold tracking-tight text-ink">
           MONO <span className="text-accent">{"//"}</span> Habit &amp; Life OS
         </h1>
