@@ -57,7 +57,7 @@
   --weekend-bg: #0f0f0f;
   --backdrop: rgba(0, 0, 0, 0.78);
   --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.85);
-  --scrollbar-thumb: #333333;
+  --scrollbar-thumb: #525252;
   --scrollbar-track: transparent;
   color-scheme: dark;
 }
@@ -149,6 +149,7 @@ body {
 
 /* Vertical rotated column headers for the Tracking Matrix */
 .vertical-header {
+  display: block;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   white-space: nowrap;

@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, Trash2, X } from "lucide-react";
 import type {
   CustomRow,
   DailyLog,
@@ -149,6 +149,30 @@ export function TrackingMatrix({
   const [rowPrefixInput, setRowPrefixInput] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  const [hoveredCol, setHoveredCol] = useState<number | null>(null);
+  const [scrollState, setScrollState] = useState({
+    canScrollUp: false,
+    canScrollDown: false,
+  });
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollWrapRef.current;
+    if (!el) return;
+    setScrollState({
+      canScrollUp: el.scrollTop > 2,
+      canScrollDown: el.scrollTop + el.clientHeight < el.scrollHeight - 2,
+    });
+  }, []);
+
+  const handleScrollMatrix = useCallback((direction: "up" | "down") => {
+    const el = scrollWrapRef.current;
+    if (!el) return;
+    const step = Math.max(220, Math.round(el.clientHeight * 0.65));
+    el.scrollBy({
+      top: direction === "up" ? -step : step,
+      behavior: "smooth",
+    });
+  }, []);
 
   const openContextMenu = useCallback(
     (
@@ -210,6 +234,46 @@ export function TrackingMatrix({
 
   const weightOffset = showWeightColumn ? 1 : 0;
   const scoreColIdx = weightOffset + activeTopics.length;
+
+  const activeContextCol = hoveredCol ?? focusedCell?.col ?? null;
+  const activeColContext = useMemo(() => {
+    if (activeContextCol === null) return null;
+    if (showWeightColumn && activeContextCol === 0) {
+      return { name: "Weight", hint: "kg" };
+    }
+    if (activeContextCol === scoreColIdx) {
+      return { name: "Daily Score", hint: "0–5 Dot Plot" };
+    }
+    const topic = activeTopics[activeContextCol - weightOffset];
+    if (!topic) return null;
+    const hint =
+      topic.type === "numeric"
+        ? `${topic.target_value}${topic.unit ? ` ${topic.unit}` : ""}`
+        : topic.type === "score"
+          ? "0–5"
+          : "Y/N";
+    return { name: topic.name, hint };
+  }, [activeContextCol, showWeightColumn, scoreColIdx, activeTopics, weightOffset]);
+
+  useEffect(() => {
+    const el = scrollWrapRef.current;
+    if (!el) return;
+    updateScrollState();
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateScrollState())
+        : null;
+    ro?.observe(el);
+    const stage = el.querySelector("[data-matrix-stage]");
+    if (ro && stage) ro.observe(stage);
+    el.addEventListener("scroll", updateScrollState, { passive: true });
+    window.addEventListener("resize", updateScrollState);
+    return () => {
+      ro?.disconnect();
+      el.removeEventListener("scroll", updateScrollState);
+      window.removeEventListener("resize", updateScrollState);
+    };
+  }, [updateScrollState, activeTopics.length, allRows.length, monthKey, showWeightColumn]);
 
   const [svgMetrics, setSvgMetrics] = useState<{
     top: number;
@@ -427,23 +491,63 @@ export function TrackingMatrix({
             Tracking Matrix
           </span>
           <SectionHelpTip sectionId="matrix" onInspect={onGuideSection} />
-          <div className="hidden items-center gap-3 text-xs text-muted-subtle lg:flex">
-            <span className="inline-flex items-center gap-1">
-              <span className="font-mono font-bold text-accent">X</span> Done
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="font-mono font-bold text-muted">–</span> Grace
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-full bg-sage" aria-hidden="true" /> Numeric / Trend
-            </span>
-          </div>
+          {activeColContext ? (
+            <div
+              className="hidden min-w-0 items-center gap-1.5 rounded border border-hairline-strong bg-surface px-2 py-0.5 text-xs sm:flex"
+              aria-live="polite"
+            >
+              <span className="truncate font-semibold text-ink">
+                {activeColContext.name}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] text-muted-subtle tabular-nums">
+                {activeColContext.hint}
+              </span>
+            </div>
+          ) : (
+            <div className="hidden items-center gap-3 text-xs text-muted-subtle lg:flex">
+              <span className="inline-flex items-center gap-1">
+                <span className="font-mono font-bold text-accent">X</span> Done
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="font-mono font-bold text-muted">–</span> Grace
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-sage" aria-hidden="true" /> Numeric / Trend
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2">
           <span className="hidden font-mono text-xs text-muted-subtle tabular-nums sm:inline">
             {activeTopics.length} cols · {allRows.length} rows
           </span>
+          <div
+            className="inline-flex items-center overflow-hidden rounded-md border border-hairline-strong bg-surface"
+            role="group"
+            aria-label="Scroll matrix vertically"
+          >
+            <button
+              type="button"
+              onClick={() => handleScrollMatrix("up")}
+              disabled={!scrollState.canScrollUp}
+              aria-label="Scroll up"
+              title="Scroll up to column headings"
+              className="inline-flex h-8 w-8 items-center justify-center border-r border-hairline text-muted-text transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            >
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleScrollMatrix("down")}
+              disabled={!scrollState.canScrollDown}
+              aria-label="Scroll down"
+              title="Scroll down to lower rows"
+              className="inline-flex h-8 w-8 items-center justify-center text-muted-text transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            >
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -645,12 +749,12 @@ export function TrackingMatrix({
               Daily tracking matrix for {monthKey}
             </caption>
 
-            <thead className="sticky top-0 z-20 bg-surface">
+            <thead className="bg-surface">
               <tr className="h-[184px]">
                 {/* Sticky Day Corner */}
                 <th
                   scope="col"
-                  className="sticky left-0 z-30 w-16 min-w-16 border-b border-r border-hairline bg-surface-subtle px-2 pb-2.5 text-left align-bottom text-xs font-semibold uppercase tracking-wider text-muted-text"
+                  className="sticky left-0 z-20 w-16 min-w-16 border-b border-r border-hairline bg-surface-subtle px-2 pb-2.5 text-left align-bottom text-xs font-semibold uppercase tracking-wider text-muted-text"
                 >
                   Day
                 </th>
@@ -668,11 +772,11 @@ export function TrackingMatrix({
                           : "var(--surface)",
                     }}
                     title="Right-click to hide Weight column"
-                    className="w-[68px] min-w-[68px] border-b border-r border-hairline px-1 pb-2.5 align-bottom"
+                    className="w-[68px] min-w-[68px] border-b border-r border-hairline px-1 pt-3 pb-2.5 align-bottom"
                   >
                     <div className="flex flex-col items-center justify-end gap-1.5">
                       <SectionHelpTip sectionId="weight" onInspect={onGuideSection} />
-                      <span className="vertical-header text-[13px] font-semibold uppercase tracking-wide text-ink">
+                      <span className="vertical-header shrink-0 text-[13px] font-semibold uppercase tracking-wide text-ink">
                         Weight
                       </span>
                       <span className="rounded bg-sage-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sage-text">
@@ -710,9 +814,9 @@ export function TrackingMatrix({
                             ? `Target ${topic.target_value}${topic.unit ? ` ${topic.unit}` : ""}`
                             : `Rating 0–5 (goal ${topic.target_value}/5)`
                       }${isArchived ? ` · Archived ${topic.archived_at}` : ""} · Right-click to delete`}
-                      className={`${colWidthClass} border-b border-r border-hairline px-1 pb-2.5 align-bottom`}
+                      className={`${colWidthClass} border-b border-r border-hairline px-1 pt-3 pb-2.5 align-bottom`}
                     >
-                      <div className="flex h-full flex-col items-center justify-end gap-1.5">
+                      <div className="flex flex-col items-center justify-end gap-1.5">
                         <span
                           className={`h-2 w-2 shrink-0 rounded-full ${
                             topic.type === "binary"
@@ -724,13 +828,13 @@ export function TrackingMatrix({
                           aria-hidden="true"
                         />
                         <span
-                          className={`vertical-header max-h-[120px] text-[13px] font-medium uppercase tracking-wide leading-none ${
+                          className={`vertical-header shrink-0 text-[12px] font-medium uppercase tracking-normal leading-none ${
                             isArchived ? "italic text-muted-subtle" : "text-ink"
                           }`}
                         >
                           {topic.name}
                         </span>
-                        <span className="font-mono text-[11px] font-medium leading-none text-muted-subtle tabular-nums">
+                        <span className="shrink-0 font-mono text-[11px] font-medium leading-none text-muted-subtle tabular-nums">
                           {topic.type === "numeric"
                             ? `${topic.target_value}${topic.unit}`
                             : topic.type === "score"
@@ -740,7 +844,7 @@ export function TrackingMatrix({
                                 : "Y/N"}
                         </span>
                         <span
-                          className={`font-mono text-xs font-semibold leading-none tabular-nums ${
+                          className={`shrink-0 font-mono text-xs font-semibold leading-none tabular-nums ${
                             pct === null
                               ? "text-muted-subtle"
                               : pct >= 80
@@ -814,7 +918,7 @@ export function TrackingMatrix({
               </tr>
             </thead>
 
-            <tbody ref={tbodyRef}>
+            <tbody ref={tbodyRef} onMouseLeave={() => setHoveredCol(null)}>
               {allRows.map((item, rowIdx) => {
                 const isCustom = item.isCustom;
                 const isToday = !isCustom && item.key === todayIso;
@@ -901,10 +1005,14 @@ export function TrackingMatrix({
                     {/* Optional Weight (kg) Cell */}
                     {showWeightColumn && (
                       <td
-                        onMouseEnter={() => onGuideSection("weight")}
+                        onMouseEnter={() => {
+                          onGuideSection("weight");
+                          setHoveredCol(0);
+                        }}
                         onContextMenu={(e) =>
                           openContextMenu(e, { isWeight: true, rowItem: item })
                         }
+                        title={`Weight (kg) · ${item.key}`}
                         className="h-[34px] border-b border-r border-hairline p-0 align-middle"
                       >
                         {isEditingWeight ? (
@@ -1005,10 +1113,14 @@ export function TrackingMatrix({
                         return (
                           <td
                             key={topic.id}
-                            onMouseEnter={() => onGuideSection("columns")}
+                            onMouseEnter={() => {
+                              onGuideSection("columns");
+                              setHoveredCol(colIdx);
+                            }}
                             onContextMenu={(e) =>
                               openContextMenu(e, { topic, rowItem: item })
                             }
+                            title={`${topic.name} (Y/N) · ${item.key}`}
                             className="h-[34px] border-b border-r border-hairline p-0 align-middle"
                           >
                             <button
@@ -1064,10 +1176,18 @@ export function TrackingMatrix({
                       return (
                         <td
                           key={topic.id}
-                          onMouseEnter={() => onGuideSection("columns")}
+                          onMouseEnter={() => {
+                            onGuideSection("columns");
+                            setHoveredCol(colIdx);
+                          }}
                           onContextMenu={(e) =>
                             openContextMenu(e, { topic, rowItem: item })
                           }
+                          title={`${topic.name} (${
+                            topic.type === "numeric"
+                              ? `Target ${topic.target_value}${topic.unit ? ` ${topic.unit}` : ""}`
+                              : `0–5 (goal ${topic.target_value}/5)`
+                          }) · ${item.key}`}
                           className="relative h-[34px] border-b border-r border-hairline p-0 align-middle"
                         >
                           {isEditing ? (
@@ -1179,10 +1299,14 @@ export function TrackingMatrix({
                       ref={(el) => {
                         plotTdRefs.current[rowIdx] = el;
                       }}
-                      onMouseEnter={() => onGuideSection("dotplot")}
+                      onMouseEnter={() => {
+                        onGuideSection("dotplot");
+                        setHoveredCol(scoreColIdx);
+                      }}
                       onContextMenu={(e) =>
                         openContextMenu(e, { rowItem: item })
                       }
+                      title={`Daily Score (0–5) · ${item.key}`}
                       style={{ width: PLOT_WIDTH, minWidth: PLOT_WIDTH }}
                       className={`relative h-[34px] border-b border-hairline p-0 align-middle ${
                         focusedCell?.row === rowIdx && focusedCell.col === scoreColIdx
