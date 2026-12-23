@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.monohabitos.twa",
+      "sha256_cert_fingerprints": [
+        "EC:5B:3F:65:2D:6F:51:D7:A0:23:A5:C4:FC:3B:2A:45:52:04:DA:41:0A:70:F7:DB:F1:8E:98:D5:99:4C:39:F5"
+      ]
+    }
+  }
+]
